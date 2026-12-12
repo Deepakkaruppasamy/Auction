@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: auction
+    runtime: static
+    staticPublishPath: .
+    buildCommand: ""
