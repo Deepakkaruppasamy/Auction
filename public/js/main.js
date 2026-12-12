@@ -77,9 +77,12 @@ function render() {
 function renderDone() {
   const sold = S.players.filter((p) => p.status === 'sold');
   const top = sold.slice().sort((a, b) => b.price - a.price)[0];
+  const ranked = S.teams.filter((t) => squad(t).length).map((t) => ({ t, r: rateTeam(t) })).sort((a, b) => b.r.overall - a.r.overall);
+  const podium = ranked.length ? `<div class="podium">${ranked.slice(0, 3).map(({ t, r }, i) => `<div class="podium-step p${i + 1}" style="--c:${esc(t.color)}"><span class="medal">${['🏆', '🥈', '🥉'][i]}</span><b>${esc(t.name)}</b><span class="num big">${r.overall}</span><span class="muted small">bat ${r.batting} · bowl ${r.bowling}</span></div>`).join('')}</div>
+    <p class="muted small">Strongest squads by rating: best XI from player stats. <a href="#" data-a="goTab" data-tab="summary">Full table</a></p>` : '';
   patch($('done'), `<div class="panel hud done-hero"><h2>🏁 Auction complete</h2>
-    <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>
-    ${S.nominations ? `<p>📝 Accelerated round: nominations are open (${S.nominations.teamsDone} of ${S.teams.length} teams have picked).</p>` : ''}
+    <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>${podium}
+    ${S.nominations ? `<p>📝 Accelerated round: nominations are open (${S.nominations.teamsDone} of ${S.teams.length} teams ready).</p>` : ''}
     <div class="row center"><button class="btn-primary" data-a="goTab" data-tab="teams">See squads</button><button data-a="goTab" data-tab="summary">${S.nominations ? '📝 Nominate players' : 'Summary & exports'}</button><button data-a="goTab" data-tab="trades">Trades</button>
     ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}</div></div>
     <div class="purse-strip">${S.teams.map((t) => `<div class="purse-card" style="--c:${esc(t.color)}"><b>${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length} players</div>`).join('')}</div>`);

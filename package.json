@@ -4,7 +4,8 @@
   "description": "Real-time multiplayer cricket player auction (English, Dutch, sealed-bid, Vickrey) with RTM and retentions",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=18"

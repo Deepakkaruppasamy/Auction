@@ -20,7 +20,8 @@ function renderTrades() {
     const list = (t, name) => squad(t).map((p) => `<label class="pick"><input type="checkbox" name="${name}" value="${p.id}"> ${esc(p.name)} <span class="muted small">${ROLE_SHORT[p.role]} · ${money(p.price)}</span></label>`).join('') || '<span class="muted small">No players</span>';
     const key = `${mt.id}-${tradeTo}-${squad(mt).map((p) => p.id).join('.')}-${squad(them).map((p) => p.id).join('.')}`;
     if (patchMode($('tr-form'), key, `<div class="panel"><h3>New offer</h3>
-      <label>Trade with <select id="tr-to">${others.map((t) => `<option value="${t.id}" ${t.id === tradeTo ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+      <label>Trade with <select id="tr-to">${others.map((t) => `<option value="${t.id}" ${t.id === tradeTo ? 'selected' : ''}>${esc(t.name)}${t.bot ? ' 🤖' : ''}</option>`).join('')}</select></label>
+      ${them.bot ? '<p class="muted small">🤖 The computer runs this team. It answers in a few seconds and accepts when the deal is worth more to it than what it gives up.</p>' : ''}
       <div class="trade-cols"><div><div class="label">You give · ${esc(mt.code)}</div><div class="pick-list">${list(mt, 'give')}</div></div>
         <div class="center big-code">⇄</div>
         <div><div class="label">You get · ${esc(them.code)}</div><div class="pick-list">${list(them, 'get')}</div></div></div>

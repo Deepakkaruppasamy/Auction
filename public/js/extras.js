@@ -49,13 +49,15 @@ UI.squadCard = async (d) => {
   g.shadowColor = t.color; g.shadowBlur = 30; g.fillStyle = t.color; g.fillRect(60, 70, 12, 120);
   g.fillStyle = '#ffffff'; fitText(g, t.name.toUpperCase(), '900 {s}px Orbitron, sans-serif', 66, W - 160); g.fillText(t.name.toUpperCase(), 100, 135);
   g.shadowBlur = 0; g.font = '600 30px "Exo 2", sans-serif'; g.fillStyle = '#8fa0d0'; g.fillText(`${S.title} · squad`, 100, 182);
-  const stats = [['PLAYERS', `${sq.length}/${S.cfg.max}`], ['SPENT', money(Math.max(0, S.cfg.purse - t.purse))], ['PURSE LEFT', money(t.purse)], ['OVERSEAS', `${sq.filter(isOverseas).length}/${S.cfg.os}`]];
+  const rt = rateTeam(t);
+  const stats = [['PLAYERS', `${sq.length}/${S.cfg.max}`], ['SPENT', money(Math.max(0, S.cfg.purse - t.purse))], ['PURSE LEFT', money(t.purse)], ['RATING', sq.length ? `${rt.overall}/100` : '—']];
+  stats.splice(3, 0, ['OVERSEAS', `${sq.filter(isOverseas).length}/${S.cfg.os}`]);
   stats.forEach(([k, v], i) => {
-    const x = 60 + i * 245; const y = 230;
+    const x = 60 + i * 194; const y = 230;
     g.fillStyle = 'rgba(255,255,255,0.05)'; g.strokeStyle = rgba(t.color, 0.6); g.lineWidth = 2;
-    g.beginPath(); g.roundRect ? g.roundRect(x, y, 225, 110, 16) : g.rect(x, y, 225, 110); g.fill(); g.stroke();
-    g.fillStyle = '#ffffff'; fitText(g, v, '800 {s}px Orbitron, sans-serif', 34, 200); g.fillText(v, x + 18, y + 56);
-    g.fillStyle = '#8fa0d0'; g.font = '600 20px "Exo 2", sans-serif'; g.fillText(k, x + 18, y + 90);
+    g.beginPath(); g.roundRect ? g.roundRect(x, y, 178, 110, 16) : g.rect(x, y, 178, 110); g.fill(); g.stroke();
+    g.fillStyle = '#ffffff'; fitText(g, v, '800 {s}px Orbitron, sans-serif', 32, 150); g.fillText(v, x + 16, y + 56);
+    g.fillStyle = '#8fa0d0'; g.font = '600 18px "Exo 2", sans-serif'; g.fillText(k, x + 16, y + 90);
   });
   let y = 400;
   sq.forEach((p, i) => {
@@ -102,7 +104,7 @@ function autoBackup() {
   backupKey = key;
   clearTimeout(backupTimer);
   backupTimer = setTimeout(async () => {
-    const r = await act('backup', { full: true });
+    const r = await act('backup', { full: true, photos: 'small' }); // uploaded photos only while they are small
     if (!r.data) return;
     r.data.bids = (r.data.bids || []).slice(-3000);
     // Big player lists make each backup a few hundred KB: keep the latest few, dropping the oldest when storage is full.

@@ -1,6 +1,6 @@
 // Network-first service worker: always fresh when online, works offline for the app shell.
-const CACHE = 'arena-v3';
-const SHELL = ['/', '/css/theme.css', '/css/app.css', '/js/core.js', '/js/lobby.js', '/js/live.js', '/js/tabs.js', '/js/trades.js', '/js/extras.js', '/js/main.js', '/icons/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'arena-v4';
+const SHELL = ['/', '/css/theme.css', '/css/app.css', '/js/rating.js', '/js/core.js', '/js/lobby.js', '/js/live.js', '/js/tabs.js', '/js/trades.js', '/js/extras.js', '/js/main.js', '/icons/icon.svg', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

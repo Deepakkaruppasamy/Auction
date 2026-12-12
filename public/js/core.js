@@ -83,10 +83,34 @@ const toCSV = (rows) => rows.map((r) => r.map(csvCell).join(',')).join('\n');
 const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 function hue(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; }
-const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const ROLE_ICON = { Batter: '🏏', Wicketkeeper: '🧤', 'All-rounder': '⚡', Bowler: '🎯' };
+const SILHOUETTE = '<svg class="sil" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="23" r="12"/><path d="M8 66c0-15 10.7-26 24-26s24 11 24 26z"/></svg>';
+// A player's picture: their photo, or a silhouette in their previous team's colours with a role badge.
 function avatar(p, cls = '') {
+  const prev = S && p.prevTeam ? S.teams.find((t) => t.code === p.prevTeam) : null;
+  const color = prev ? prev.color : `hsl(${hue(p.prevTeam || p.name)} 70% 45%)`;
   const img = p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
-  return `<div class="avatar ${cls}" style="--h:${hue(p.name)}"><span>${esc(initials(p.name))}</span>${img}</div>`;
+  const badge = /\bsm\b/.test(cls) ? '' : `<b class="role-badge" title="${esc(p.role)}">${ROLE_ICON[p.role] || ''}</b>`;
+  return `<div class="avatar-wrap ${cls}"><div class="avatar ${cls}" style="--tc:${esc(color)}">${SILHOUETTE}${img}</div>${badge}</div>`;
+}
+// Player points from rating.js, remembered until the player details change.
+const PTS = new Map(); let ptsRev = -1;
+function pts(p) {
+  const rev = CAT ? CAT.rev : 0;
+  if (rev !== ptsRev) { PTS.clear(); ptsRev = rev; }
+  let v = PTS.get(p.id);
+  if (!v) PTS.set(p.id, v = Rating.points(p));
+  return v;
+}
+const rateTeam = (t) => Rating.rate(squad(t), pts);
+const botTag = (t) => (t && t.bot ? ' <span class="bot" title="Run by the computer">🤖</span>' : '');
+function rankTags(p) {
+  return `${p.rank ? `<span class="tag rank" title="All-time IPL rank by runs, wickets and impact">#${p.rank} all-time</span>` : ''}${p.formRank ? `<span class="tag hot" title="Rank over IPL 2024–2026">🔥 #${p.formRank} in 2024–26</span>` : ''}`;
+}
+const formLine = (p) => (p.form ? `<div class="form-line"><span class="label">Recent form</span> ${esc(p.form)}</div>` : '');
+function ratingBars(p) {
+  const r = pts(p);
+  return `<div class="rating-bars" title="Player rating from their stats (out of 100)"><span>Bat <i style="--w:${r.bat}%"></i><b>${r.bat}</b></span><span>Bowl <i style="--w:${r.bowl}%"></i><b>${r.bowl}</b></span><span>Rating <i class="q" style="--w:${r.q}%"></i><b>${r.q}</b></span></div>`;
 }
 // Stat boxes for a player card; long values (a career span such as 2008–2026) take two columns.
 function statBoxes(p) {

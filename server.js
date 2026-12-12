@@ -11,20 +11,35 @@ const E = require('./lib/engine');
 const V = require('./lib/view');
 const { TEAM, PUBLIC } = require('./lib/actions');
 const { HOST, backup, loadBackup, catalogChanged } = require('./lib/host');
+const B = require('./lib/bots');
 const SAMPLE = require('./sample');
+const { SAMPLE_PLAYERS } = require('./lib/pool');
 
 const MAX_ROOMS = 200;
-const SAMPLE_PLAYERS = U.parsePlayers(SAMPLE.PLAYERS); // parsed once; rooms copy it (unchanged details stay shared)
 const app = express();
 app.disable('x-powered-by');
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 2e6, perMessageDeflate: { threshold: 2048 } });
+// Restoring a backup with uploaded photos can be a few MB.
+const io = new Server(server, { maxHttpBufferSize: 5e6, perMessageDeflate: { threshold: 2048 } });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.get('/health', (_req, res) => res.send('ok'));
+// Player photos uploaded by an auctioneer (kept inside the room). The ids are random, so they work as links.
+app.get('/photos/:file', (req, res) => {
+  const m = /^([a-f0-9]{16})\.(jpg|png|webp)$/.exec(req.params.file);
+  for (const r of m ? rooms.values() : []) {
+    const d = r.photos && r.photos[m[1]];
+    if (!d) continue;
+    const [, type, b64] = /^data:(image\/[a-z]+);base64,(.*)$/.exec(d);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.type(type).send(Buffer.from(b64, 'base64'));
+  }
+  res.sendStatus(404);
+});
 
 // ---------------------------------------------------------------- storage
-const DATA_DIR = path.join(__dirname, 'data', 'rooms');
-const LEGACY_FILE = path.join(__dirname, 'data', 'rooms.json'); // older versions kept every room in one file
+const DATA_ROOT = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
+const DATA_DIR = path.join(DATA_ROOT, 'rooms');
+const LEGACY_FILE = path.join(DATA_ROOT, 'rooms.json'); // older versions kept every room in one file
 const rooms = new Map();
 const dirty = new Set(); // codes of rooms to write
 const roomFile = (c) => path.join(DATA_DIR, `${c}.json`);
@@ -71,7 +86,7 @@ function createRoom(title, wantedCode) {
     code: newCode(wantedCode), hostKey: U.token() + U.token(), title: U.str(title, 60) || 'Auction Arena',
     viewPassHash: null, cfg, teams: U.parseTeams(SAMPLE.TEAMS, cfg), players: SAMPLE_PLAYERS.map((p) => ({ ...p })),
     queue: [], phase: 'lobby', lot: null, fillUp: false, nominations: null, trades: [], tradesOpen: false,
-    bids: [], log: [], chat: [], touched: Date.now(),
+    bids: [], log: [], chat: [], touched: Date.now(), pool: { preset: 'all', minMatches: 0 }, accelDone: false, photos: {},
   };
   catalogChanged(room);
   E.applyRtm(room);
@@ -109,7 +124,10 @@ function ctxFor(room) {
 }
 setInterval(() => {
   for (const room of rooms.values()) {
-    try { if (E.tick(room)) changed(room); } catch (e) { console.error('tick', room.code, e); }
+    try {
+      const a = E.tick(room); const b = B.tick(room); // the clock first, then the computer-controlled teams
+      if (a || b) changed(room);
+    } catch (e) { console.error('tick', room.code, e); }
   }
 }, 200);
 
@@ -178,7 +196,7 @@ io.on('connection', (socket) => {
         return reply(ack, { ok: true, ...PUBLIC.history(room, sd, msg) });
       } else if (type === 'backup') {
         if (sd.role !== 'host') throw new Error('Only the auctioneer can do that.');
-        return reply(ack, { ok: true, data: backup(room, !!msg.full) });
+        return reply(ack, { ok: true, data: backup(room, !!msg.full, msg.photos === 'small' ? 'small' : msg.photos !== false) });
       } else if (TEAM[type]) {
         if (sd.role !== 'host' && sd.role !== 'team') throw new Error('Join a team to do that.');
         const t = E.team(room, sd.role === 'host' ? msg.teamId : sd.teamId);
@@ -186,7 +204,7 @@ io.on('connection', (socket) => {
         TEAM[type](room, t, msg);
       } else if (HOST[type]) {
         if (sd.role !== 'host') throw new Error('Only the auctioneer can do that.');
-        HOST[type](room, msg, ctxFor(room));
+        result = HOST[type](room, msg, ctxFor(room)) || {};
       } else throw new Error('Unknown action.');
       changed(room);
       reply(ack, { ok: true, ...result });
@@ -199,5 +217,5 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => { const room = roomOf(); if (room) changed(room); });
 });
 
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Auction Arena running on http://localhost:${PORT}`));
+const PORT = process.env.PORT === undefined ? 3000 : +process.env.PORT; // PORT=0 picks a free port (the tests use it)
+server.listen(PORT, () => console.log(`Auction Arena running on http://localhost:${server.address().port}`));

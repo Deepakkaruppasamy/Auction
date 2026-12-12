@@ -57,7 +57,7 @@ function renderLive() {
   if (isHost()) renderHostPanel(l);
   renderFeeds(l);
   const top = l && l.stage === 'bidding' ? topBid(l) : null;
-  patch($('purse-strip'), S.teams.map((t) => `<div class="purse-card ${top && top.team === t.id ? 'lead' : ''}" style="--c:${esc(t.color)}"><b>${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length}/${S.cfg.max} · max ${money(t.maxBid)}${S.cfg.rtm ? ` · RTM ${t.rtmLeft}` : ''}</div>`).join(''));
+  patch($('purse-strip'), S.teams.map((t) => `<div class="purse-card ${top && top.team === t.id ? 'lead' : ''}" style="--c:${esc(t.color)}"><b>${esc(t.code)}${botTag(t)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length}/${S.cfg.max} · max ${money(t.maxBid)}${S.cfg.rtm ? ` · RTM ${t.rtmLeft}` : ''}</div>`).join(''));
   tickTimer();
 }
 
@@ -77,11 +77,38 @@ function renderLotCard(l, p) {
   if (l.timeout) extra += `<div class="banner timeout">⏱️ <b>${esc(team(l.timeout.team).name)}</b> called a timeout</div>`;
   const stats = statBoxes(p);
   const left = Math.max(0, S.queue.length - (l.stage === 'result' ? 0 : 1));
+  const sim = l.stage === 'result' ? [] : similarPlayers(p);
+  const simLine = sim.length ? `<div class="similar small"><span class="label">Similar, still to come</span> ${sim.map((x) => `<a href="#" data-a="playerInfo" data-pid="${x.id}">${esc(x.name)}</a> <span class="muted">${lotsAway(x)}</span>`).join(' · ')} <button class="btn-sm" data-a="compare" data-pid="${p.id}">⚖️ Compare</button></div>` : '';
   patch($('lot-card'), `
     <div class="pc-top"><span class="set-chip">${esc(p.set)}</span><span class="muted small">${S.fillUp ? '🧩 Fill-up round · ' : ''}${left} more in queue</span></div>
     <div class="pc-main"><div class="avatar-ring">${avatar(p, 'xl')}</div>
-      <div class="pc-info"><div class="player-name">${esc(p.name)}</div><div class="tags">${playerTags(p)}</div>${stats ? `<div class="stats-grid">${stats}</div>` : ''}${photoCredit(p)}</div></div>${extra}`);
+      <div class="pc-info"><div class="player-name">${esc(p.name)}</div><div class="tags">${playerTags(p)}${rankTags(p)}</div>${stats ? `<div class="stats-grid">${stats}</div>` : ''}${formLine(p)}${photoCredit(p)}</div></div>${simLine}${extra}`);
 }
+
+// Up to 3 players of the same role and a similar rating who are still waiting in the queue.
+function similarPlayers(p, k = 3) {
+  const me = pts(p).q;
+  return S.queue.filter((id) => id !== p.id).map((id) => S.players[id]).filter((x) => x && x.role === p.role)
+    .map((x) => [x, Math.abs(pts(x).q - me) + (isOverseas(x) !== isOverseas(p) ? 6 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, k).map(([x]) => x);
+}
+function lotsAway(x) {
+  const i = S.queue.indexOf(x.id) - (S.lot && S.lot.stage !== 'result' ? 0 : 1);
+  return i <= 0 ? 'next' : `in ${i} lot${i > 1 ? 's' : ''}`;
+}
+const STAT_ROWS = [['Matches', 'm'], ['Runs', 'runs'], ['Average', 'avg'], ['Strike rate', 'sr'], ['Wickets', 'wk'], ['Economy', 'econ']];
+UI.compare = (d) => {
+  const p = S.players[+d.pid]; const list = [p, ...similarPlayers(p, 3)];
+  const raw = (x, key) => { const e = Object.entries(x.stats || {}).find(([k]) => Rating.KEYS[key].test(k.trim())); return e ? e[1] : '—'; };
+  const best = (vals, low) => { const nums = vals.map((v) => parseFloat(String(v).replace(/,/g, ''))); const ok = nums.filter(Number.isFinite); const b = low ? Math.min(...ok) : Math.max(...ok); return nums.map((n) => ok.length > 1 && n === b); };
+  const row = (label, vals, low) => { const hi = best(vals, low); return `<tr><th>${label}</th>${vals.map((v, i) => `<td class="${hi[i] ? 'best' : ''}">${esc(v)}</td>`).join('')}</tr>`; };
+  openModal('⚖️ Compare', `<p class="muted small">${esc(p.name)} against similar players still waiting to be auctioned. Highlighted = best in the row.</p>
+    <div class="table-wrap"><table class="data compare"><tr><th></th>${list.map((x, i) => `<th>${avatar(x, 'sm')}<div>${esc(x.name)}</div><span class="muted small">${i ? lotsAway(x) : 'on the block'}</span></th>`).join('')}</tr>
+    ${row('Country', list.map((x) => x.country + (isOverseas(x) ? ' ✈' : '')))}${row('Base price', list.map((x) => money(x.base)))}
+    ${row('All-time rank', list.map((x) => x.rank || '—'), true)}${row('Rank 2024–26', list.map((x) => x.formRank || '—'), true)}
+    ${STAT_ROWS.map(([label, key]) => row(label, list.map((x) => raw(x, key)), key === 'econ')).join('')}
+    ${row('Bat rating', list.map((x) => pts(x).bat))}${row('Bowl rating', list.map((x) => pts(x).bowl))}${row('Rating', list.map((x) => pts(x).q))}
+    <tr><th>Recent form</th>${list.map((x) => `<td class="small">${esc(x.form || '—')}</td>`).join('')}</tr></table></div>`);
+};
 
 function renderPricePanel(l, p) {
   if (!l || !p) { $('lot-type').textContent = ''; $('lot-label').textContent = ''; $('lot-price').textContent = '—'; patch($('lot-leader'), ''); patch($('lot-extra'), ''); return; }
@@ -96,7 +123,7 @@ function renderPricePanel(l, p) {
     leader = l.rtm.step === 'raise' ? `${tname(l.rtm.winner)} deciding on a final raise` : `${tname(l.rtm.team)} deciding`;
   } else if (l.type === 'english') {
     label = top ? 'Current bid' : 'Base price'; price = money(top ? top.amount : p.base);
-    leader = top ? `${tdot(team(top.team))}${esc(team(top.team).name)}${top.auto ? ' <span class="tag">🤖 auto</span>' : ''}` : '<span class="muted">Waiting for the first bid</span>';
+    leader = top ? `${tdot(team(top.team))}${esc(team(top.team).name)}${top.bot ? ' <span class="tag">🤖 computer</span>' : top.auto ? ' <span class="tag">⚙️ auto</span>' : ''}` : '<span class="muted">Waiting for the first bid</span>';
   } else if (l.type === 'dutch') {
     label = 'Price falling'; price = money(l.price);
     leader = l.price > l.floor ? `<span class="muted">next ${money(Math.max(l.floor, l.price - l.step))} · floor ${money(l.floor)}</span>` : '<span class="warn">Floor price. Last chance!</span>';
@@ -140,7 +167,7 @@ function renderMyPanel(l, p) {
     main = `<button class="${over ? 'btn-warn' : 'btn-primary'} btn-huge" data-a="tAct" data-x="bid" ${leading || why ? 'disabled' : ''}>${leading ? '✓ You are the highest bidder' : why ? esc(why) : `BID ${money(l.next)}`}</button>`;
     form = '<input id="jump-amt" type="number" step="5" placeholder="Jump bid ₹ L"><button data-a="jumpBid">Jump bid</button>';
     if (over) hint = `⚠ This is above your wishlist max of ${money(wish.max)}`;
-    else if (wish && wish.auto) hint = `🤖 Auto-bid is on, up to ${money(wish.max)}`;
+    else if (wish && wish.auto) hint = `⚙️ Auto-bid is on, up to ${money(wish.max)}`;
   } else if (l.type === 'dutch') {
     main = `<button class="btn-primary btn-huge" data-a="tAct" data-x="buy" ${why ? 'disabled' : ''}>${why ? esc(why) : `BUY at ${money(l.price)}`}</button>`;
   } else {
@@ -182,9 +209,11 @@ function renderHostPanel(l) {
     if (r.step === 'raise') grid = b('rtmRaise', w, `${w.code}: final raise`, 'enter amount') + b('rtmNoRaise', w, `${w.code}: no raise`, `${rt.code} gets the player at ${money(r.price)}`);
     if (r.step === 'match') grid = b('rtmMatch', rt, `${rt.code}: match`, money(r.price)) + b('rtmDecline', rt, `${rt.code}: decline`, `goes to ${w.code}`);
   } else if (idle && S.nominations) {
-    hint = `📝 Accelerated round: ${S.nominations.teamsDone} of ${S.teams.length} teams have nominated, ${Object.keys(S.nominations.counts).length} players so far.`;
+    hint = `📝 Accelerated round${S.accel.done || !S.accel.after ? '' : ' (opened automatically)'}: ${S.nominations.teamsDone} of ${S.teams.length} teams ready, ${Object.keys(S.nominations.counts).length} players nominated so far. Close it when everyone is ready.`;
     grid = '<button class="btn-primary" data-a="nomClose">Close nominations & start</button><button data-a="goTab" data-tab="summary">See nominations</button><button data-a="nomCancel">Cancel round</button>';
   } else if (idle) hint = S.queue.length ? `Press Next player (N) when ready. ${S.queue.length} left in the queue; an accelerated round lets teams choose who comes up.` : 'The queue is empty. See Summary to re-auction unsold players.';
+  const a = S.accel;
+  if (a.after && !a.done && !S.fillUp && !S.nominations && a.sets > a.after) hint += ` <span class="muted">· Accelerated round opens by itself after set ${a.after} (now set ${a.nextSet} of ${a.sets})</span>`;
   patch($('host-hint'), hint);
   patch($('host-grid'), grid);
 }
@@ -193,7 +222,7 @@ function renderFeeds(l) {
   const hist = [];
   if (l) {
     if (l.rtm && l.rtm.price !== l.rtm.original) hist.push(`<li>⬆️ Final raise to <b class="num">${money(l.rtm.price)}</b></li>`);
-    if (l.type === 'english') l.trail.slice().reverse().forEach((b) => hist.push(`<li>${tname(b.team)} <b class="num">${money(b.amount)}</b>${b.auto ? ' <span class="tag">auto</span>' : ''} <span class="muted small">${clock(b.at)}</span></li>`));
+    if (l.type === 'english') l.trail.slice().reverse().forEach((b) => hist.push(`<li>${tname(b.team)} <b class="num">${money(b.amount)}</b>${b.bot ? ' <span class="tag">🤖</span>' : b.auto ? ' <span class="tag">⚙️ auto</span>' : ''} <span class="muted small">${clock(b.at)}</span></li>`));
     if (l.type === 'dutch') hist.push(`<li class="muted">Started at ${money(l.start)}, drops ${money(l.step)} every ${S.cfg.dutchTick}s down to ${money(l.floor)}</li>`);
     const rev = l.result && l.result.reveal;
     if (rev) rev.forEach((b, i) => hist.push(`<li>${i === 0 ? '🏆' : '🔓'} ${tname(b.team)} bid <b class="num">${money(b.amount)}</b></li>`));
@@ -247,7 +276,7 @@ function liveEvents(prev) {
   if (!l || !p) return;
   const samePid = pl && pl.pid === l.pid;
   if (!samePid || (pl.stage === 'result' && l.stage === 'bidding')) {
-    speak(`Next up: ${p.name}, ${p.role}, base price ${moneyWords(p.base)}`, true);
+    speak(announce(p), true);
     if (S.wishlist && S.wishlist[p.id]) { toast(`★ Wishlist player up: ${p.name}`, 'info'); vibrate([80, 40, 80]); sfx('alert'); }
     return;
   }
@@ -269,6 +298,18 @@ function liveEvents(prev) {
     if (((r.step === 'ask' || r.step === 'match') && r.team === mt.id) || (r.step === 'raise' && r.winner === mt.id)) { toast('🔁 Your RTM decision!', 'info'); vibrate([100, 50, 100, 50, 100]); sfx('alert'); }
   }
   if (l.timeout && !pl.timeout) { sfx('alert'); speak(`Timeout called by ${team(l.timeout.team).name}`); }
+}
+
+// The voice announcer reads the player's key numbers, e.g. "9,336 IPL runs at a strike rate of 134.8".
+function announce(p) {
+  const st = (k) => Rating.stat(p, k);
+  const n = (v) => Number(v).toLocaleString('en-IN');
+  const ipl = p.rank ? 'IPL ' : ''; // the built-in pool's stats are IPL career figures
+  const m = st('m'); const runs = st('runs'); const sr = st('sr'); const wk = st('wk'); const econ = st('econ');
+  const bat = runs > 0 && (p.role !== 'Bowler' || runs >= 300) ? `${n(runs)} ${ipl}runs${sr ? ` at a strike rate of ${sr}` : ''}` : '';
+  const bowl = wk > 0 && (p.role === 'Bowler' || p.role === 'All-rounder' || wk >= 20) ? `${n(wk)} wickets${econ ? ` at an economy of ${econ}` : ''}` : '';
+  const facts = [p.role === 'Bowler' ? bowl : bat, p.role === 'Bowler' ? bat : bowl].filter(Boolean).join(', and ');
+  return `Next up: ${p.name}, ${p.role}${isOverseas(p) ? ` from ${p.country}` : ''}. ${m ? `${n(m)} matches${facts ? ', ' : '. '}` : ''}${facts ? `${facts}. ` : ''}Base price ${moneyWords(p.base)}.`;
 }
 
 // ---------- handlers ----------
