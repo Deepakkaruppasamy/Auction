@@ -39,12 +39,12 @@ function buildLobby() {
         <div class="panel"><h3>Players <small class="muted">CSV with a header row</small></h3>
           <textarea id="cfg-players" rows="10"></textarea>
           <div class="row"><input type="file" id="csv-file" accept=".csv,text/csv"><button class="btn-sm" data-a="csvTemplate">CSV template</button></div>
-          <div class="muted small">Columns: name, role, country, base (₹ L), set, prevTeam (team code, for RTM), capped (yes/no), photo (image URL or a path on this site such as /players/virat-kohli.jpg), credit (photographer and licence). Any other column, such as Matches, Runs, HS, SR, Wkts or Econ, appears as a stat on the player card.</div></div>
+          <div class="muted small">Columns: name, role, country, base (₹ L), set, prevTeam (team code, for RTM), capped (yes/no), photo (image URL or a path on this site such as /players/virat-kohli.jpg), credit (photographer and licence). Up to 12 other columns, such as Matches, Runs, HS, SR, Wkts or Econ, appear as stats on the player card. Players are auctioned in the order of the rows. The built-in list has every IPL player from 2008 to 2026.</div></div>
       </div>
       <div class="row"><button class="btn-primary" data-a="saveSetup">Save setup</button><span class="muted small">Saving resets purses, retentions and bids. Owners keep their team if its short code stays the same.</span></div>
       <div class="grid2">
         <div class="panel"><h3>📌 Retentions</h3>
-          <div class="row"><select id="ret-team"></select><select id="ret-player"></select></div>
+          <div class="row"><select id="ret-team"></select><input id="ret-q" placeholder="Find a player…" style="flex:1 1 120px"><select id="ret-player"></select></div>
           <div class="row"><input id="ret-price" type="number" step="5" placeholder="Price ₹ L (auto)"><button data-a="retain">Retain</button></div>
           <div id="ret-info" class="muted small"></div><div id="ret-list" class="ret-list"></div></div>
         <div class="panel"><h3>🔒 Privacy</h3>
@@ -61,6 +61,7 @@ function buildLobby() {
   $('json-file').onchange = (e) => restoreFromFile(e.target);
   $('ret-team').onchange = () => { $('ret-price').value = ''; renderLobby(); };
   $('ret-player').onchange = () => { $('ret-price').value = ''; renderLobby(); };
+  $('ret-q').oninput = () => renderLobby();
   $('lobby')._built = true;
 }
 
@@ -90,7 +91,11 @@ function renderLobby() {
   if (isHost()) {
     if ($('lobby')._filled !== S.code) fillSetup();
     setOptions($('ret-team'), S.teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join(''));
-    setOptions($('ret-player'), S.players.filter((p) => p.status === 'pending').map((p) => `<option value="${p.id}">${esc(p.name)} · ${money(p.base)}${p.capped ? '' : ' · uncapped'}${p.prevTeam ? ` · ${esc(p.prevTeam)}` : ''}</option>`).join(''));
+    const rq = $('ret-q').value.trim().toLowerCase(); const rt = team($('ret-team').value);
+    // players who last played for the chosen team come first; a search narrows the list
+    const pool = S.players.filter((p) => p.status === 'pending' && (!rq || p.name.toLowerCase().includes(rq)))
+      .sort((a, b) => (rt ? (b.prevTeam === rt.code) - (a.prevTeam === rt.code) : 0) || a.id - b.id).slice(0, 300);
+    setOptions($('ret-player'), pool.map((p) => `<option value="${p.id}">${esc(p.name)} · ${money(p.base)}${p.capped ? '' : ' · uncapped'}${p.prevTeam ? ` · ${esc(p.prevTeam)}` : ''}</option>`).join('') || '<option value="">No match</option>');
     const t = team($('ret-team').value); const p = S.players[+$('ret-player').value];
     if (t) {
       const kept = S.players.filter((x) => x.soldTo === t.id && x.via === 'retention');

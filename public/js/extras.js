@@ -105,13 +105,18 @@ function autoBackup() {
     const r = await act('backup', { full: true });
     if (!r.data) return;
     r.data.bids = (r.data.bids || []).slice(-3000);
-    try {
-      localStorage.setItem(`arena-backup-${r.data.code}`, JSON.stringify({ savedAt: Date.now(), title: r.data.title, data: r.data }));
-      const idx = safeJSON(localStorage.getItem('arena-backups'), []).filter((c) => c !== r.data.code);
-      idx.unshift(r.data.code);
-      for (const old of idx.splice(8)) localStorage.removeItem(`arena-backup-${old}`);
-      localStorage.setItem('arena-backups', JSON.stringify(idx));
-    } catch { /* storage full */ }
+    // Big player lists make each backup a few hundred KB: keep the latest few, dropping the oldest when storage is full.
+    const idx = safeJSON(localStorage.getItem('arena-backups'), []).filter((c) => c !== r.data.code);
+    idx.unshift(r.data.code);
+    for (const old of idx.splice(5)) localStorage.removeItem(`arena-backup-${old}`);
+    const text = JSON.stringify({ savedAt: Date.now(), title: r.data.title, data: r.data });
+    for (;;) {
+      try { localStorage.setItem(`arena-backup-${r.data.code}`, text); break; } catch {
+        if (idx.length <= 1) { idx.length = 0; break; } // even one backup does not fit
+        localStorage.removeItem(`arena-backup-${idx.pop()}`);
+      }
+    }
+    try { localStorage.setItem('arena-backups', JSON.stringify(idx)); } catch { /* storage full */ }
   }, 1200);
 }
 const savedBackup = (c) => safeJSON(localStorage.getItem(`arena-backup-${c}`), null);

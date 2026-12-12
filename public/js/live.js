@@ -31,6 +31,7 @@ function buildLive() {
       <button data-a="hRestart" id="h-restart">⟲ Restart lot</button>
       <button class="btn-warn hidden" data-a="hUndoSale" id="h-undosale">↩ Undo result</button>
       <button class="btn-primary" data-a="hNext" id="h-next">Next player ▶</button>
+      <button data-a="nomOpen" id="h-nom" title="Teams pick which of the remaining players are auctioned">📝 Accelerated round</button>
       <span class="spacer"></span>
       <select id="h-type" title="Auction type for the next players"></select>
     </div>
@@ -74,7 +75,7 @@ function renderLotCard(l, p) {
     extra = `<div class="banner">🔁 <b>Right to Match</b>: ${esc(text)}</div>`;
   }
   if (l.timeout) extra += `<div class="banner timeout">⏱️ <b>${esc(team(l.timeout.team).name)}</b> called a timeout</div>`;
-  const stats = Object.entries(p.stats || {}).slice(0, 6).map(([k, v]) => `<div class="stat-box"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+  const stats = statBoxes(p);
   const left = Math.max(0, S.queue.length - (l.stage === 'result' ? 0 : 1));
   patch($('lot-card'), `
     <div class="pc-top"><span class="set-chip">${esc(p.set)}</span><span class="muted small">${S.fillUp ? '🧩 Fill-up round · ' : ''}${left} more in queue</span></div>
@@ -121,6 +122,8 @@ function renderMyPanel(l, p) {
   let main = ''; let form = ''; let hint = ''; let mode = `${l.pid}-${l.stage}-${l.type}`;
   if (l.paused) {
     main = `<div class="hint">${l.timeout ? `⏱ Timeout by ${esc(team(l.timeout.team).name)}` : '⏸ The auctioneer paused the auction'}</div>`; mode += '-paused';
+  } else if (l.stage === 'result' && S.nominations) {
+    main = `<div class="hint">📝 Accelerated round: nominate up to ${S.nominations.max} players (${S.nominations.mine.length} picked)</div><button class="btn-primary" data-a="goTab" data-tab="summary">Pick players</button>`;
   } else if (l.stage === 'result') {
     main = `<div class="hint">${l.result.sold && l.result.team === mt.id ? '🎉 You bought this player!' : 'Next player coming up…'}</div>`;
   } else if (l.stage === 'rtm') {
@@ -161,6 +164,7 @@ function renderHostPanel(l) {
   $('h-undo').disabled = !(bidding && l.type === 'english' && l.trail.length); $('h-skip').disabled = !bidding; $('h-restart').disabled = !bidding;
   $('h-undosale').classList.toggle('hidden', !(l && l.stage === 'result'));
   $('h-next').disabled = !idle || !S.queue.length || !!S.nominations;
+  $('h-nom').disabled = !idle || !!S.nominations;
   let hint = ''; let grid = '';
   if (l && !l.paused && l.stage === 'bidding') {
     hint = 'Bid for a team in the room (keys 1–9, 0):';
@@ -177,7 +181,10 @@ function renderHostPanel(l) {
     if (r.step === 'ask') grid = b('rtmUse', rt, `${rt.code}: use RTM`, money(r.price)) + b('rtmDecline', rt, `${rt.code}: decline`, `goes to ${w.code}`);
     if (r.step === 'raise') grid = b('rtmRaise', w, `${w.code}: final raise`, 'enter amount') + b('rtmNoRaise', w, `${w.code}: no raise`, `${rt.code} gets the player at ${money(r.price)}`);
     if (r.step === 'match') grid = b('rtmMatch', rt, `${rt.code}: match`, money(r.price)) + b('rtmDecline', rt, `${rt.code}: decline`, `goes to ${w.code}`);
-  } else if (idle) hint = S.nominations ? 'Accelerated round: nominations are open (see Summary).' : S.queue.length ? 'Press Next player (N) when ready.' : 'The queue is empty. See Summary to re-auction unsold players.';
+  } else if (idle && S.nominations) {
+    hint = `📝 Accelerated round: ${S.nominations.teamsDone} of ${S.teams.length} teams have nominated, ${Object.keys(S.nominations.counts).length} players so far.`;
+    grid = '<button class="btn-primary" data-a="nomClose">Close nominations & start</button><button data-a="goTab" data-tab="summary">See nominations</button><button data-a="nomCancel">Cancel round</button>';
+  } else if (idle) hint = S.queue.length ? `Press Next player (N) when ready. ${S.queue.length} left in the queue; an accelerated round lets teams choose who comes up.` : 'The queue is empty. See Summary to re-auction unsold players.';
   patch($('host-hint'), hint);
   patch($('host-grid'), grid);
 }

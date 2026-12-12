@@ -1,5 +1,5 @@
 // Auction Arena server: Express + Socket.IO, no database.
-// Rooms live in memory and are written to data/rooms.json every few seconds.
+// Rooms live in memory; each changed room is written to data/rooms/<CODE>.json every few seconds.
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -10,32 +10,50 @@ const U = require('./lib/util');
 const E = require('./lib/engine');
 const V = require('./lib/view');
 const { TEAM, PUBLIC } = require('./lib/actions');
-const { HOST, backup, loadBackup } = require('./lib/host');
+const { HOST, backup, loadBackup, catalogChanged } = require('./lib/host');
 const SAMPLE = require('./sample');
 
-const MAX_ROOMS = 1000;
+const MAX_ROOMS = 200;
+const SAMPLE_PLAYERS = U.parsePlayers(SAMPLE.PLAYERS); // parsed once; rooms copy it (unchanged details stay shared)
 const app = express();
 app.disable('x-powered-by');
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 2e6 });
+const io = new Server(server, { maxHttpBufferSize: 2e6, perMessageDeflate: { threshold: 2048 } });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.get('/health', (_req, res) => res.send('ok'));
 
 // ---------------------------------------------------------------- storage
-const DATA_FILE = path.join(__dirname, 'data', 'rooms.json');
+const DATA_DIR = path.join(__dirname, 'data', 'rooms');
+const LEGACY_FILE = path.join(__dirname, 'data', 'rooms.json'); // older versions kept every room in one file
 const rooms = new Map();
-let dirty = false;
+const dirty = new Set(); // codes of rooms to write
+const roomFile = (c) => path.join(DATA_DIR, `${c}.json`);
 try {
-  for (const r of JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))) rooms.set(r.code, r);
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  for (const f of fs.readdirSync(DATA_DIR)) {
+    if (!/^[A-Z0-9]{5}\.json$/.test(f)) continue;
+    try { const r = JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8')); rooms.set(r.code, r); } catch { /* skip a damaged file */ }
+  }
+  if (fs.existsSync(LEGACY_FILE)) {
+    for (const r of JSON.parse(fs.readFileSync(LEGACY_FILE, 'utf8'))) if (!rooms.has(r.code)) { rooms.set(r.code, r); dirty.add(r.code); }
+    fs.renameSync(LEGACY_FILE, `${LEGACY_FILE}.old`);
+  }
   console.log(`Loaded ${rooms.size} room(s)`);
-} catch { /* first run */ }
+} catch (e) { console.error('Could not load saved rooms:', e.message); }
 setInterval(() => {
-  if (!dirty) return;
-  dirty = false;
   const cutoff = Date.now() - 7 * 864e5;
-  for (const [c, r] of rooms) if ((r.touched || 0) < cutoff) rooms.delete(c);
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  fs.writeFile(DATA_FILE, JSON.stringify([...rooms.values()]), () => {});
+  for (const [c, r] of rooms) {
+    if ((r.touched || 0) >= cutoff) continue;
+    rooms.delete(c); dirty.delete(c);
+    fs.rm(roomFile(c), { force: true }, () => {});
+  }
+  for (const c of dirty) {
+    const r = rooms.get(c);
+    if (!r) continue;
+    const tmp = `${roomFile(c)}.tmp`;
+    fs.writeFile(tmp, JSON.stringify(r), (e) => { if (!e) fs.rename(tmp, roomFile(c), () => {}); });
+  }
+  dirty.clear();
 }, 5000);
 
 function newCode(wanted) {
@@ -51,10 +69,11 @@ function createRoom(title, wantedCode) {
   const cfg = { ...U.DEFAULT_CFG };
   const room = {
     code: newCode(wantedCode), hostKey: U.token() + U.token(), title: U.str(title, 60) || 'Auction Arena',
-    viewPassHash: null, cfg, teams: U.parseTeams(SAMPLE.TEAMS, cfg), players: U.parsePlayers(SAMPLE.PLAYERS),
+    viewPassHash: null, cfg, teams: U.parseTeams(SAMPLE.TEAMS, cfg), players: SAMPLE_PLAYERS.map((p) => ({ ...p })),
     queue: [], phase: 'lobby', lot: null, fillUp: false, nominations: null, trades: [], tradesOpen: false,
     bids: [], log: [], chat: [], touched: Date.now(),
   };
+  catalogChanged(room);
   E.applyRtm(room);
   rooms.set(room.code, room);
   return room;
@@ -66,12 +85,20 @@ function socketsIn(room) {
   return [...ids].map((id) => io.sockets.sockets.get(id)).filter(Boolean);
 }
 function changed(room) {
-  room.touched = Date.now(); dirty = true;
+  room.touched = Date.now(); dirty.add(room.code);
   const socks = socketsIn(room);
   const online = {};
   for (const s of socks) if (s.data.teamId) online[s.data.teamId] = (online[s.data.teamId] || 0) + 1;
   const base = V.shared(room, online, socks.length);
-  for (const s of socks) s.emit('state', V.forSocket(base, room, s.data));
+  let cat = null;
+  for (const s of socks) {
+    if (s.data.catRev !== base.catRev) { // new viewer, or player details changed
+      cat = cat || V.catalog(room);
+      s.emit('catalog', cat);
+      s.data.catRev = base.catRev;
+    }
+    s.emit('state', V.forSocket(base, room, s.data));
+  }
 }
 function ctxFor(room) {
   return {
@@ -108,7 +135,7 @@ io.on('connection', (socket) => {
         try { loadBackup(room, msg.restore, true); } catch (e) { rooms.delete(room.code); throw e; }
         E.log(room, '🛟 Auction recovered from the auctioneer\'s auto-backup (paused)');
       } else E.log(room, '🆕 Room created');
-      dirty = true;
+      dirty.add(room.code);
       reply(ack, { code: room.code, hostKey: room.hostKey });
     } catch (e) { reply(ack, { error: e.message }); }
   });

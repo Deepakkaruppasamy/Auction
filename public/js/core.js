@@ -13,6 +13,7 @@ const UI = {};            // click handlers: <button data-a="name" data-x="...">
 
 let S = null;             // latest state from the server
 let P = null;             // previous state (for alerts)
+let CAT = null;           // player details from the server's 'catalog' message; states only carry what changed
 let recvAt = 0;           // when S arrived (local countdowns)
 let code = null;          // current room code
 let tab = 'auction';
@@ -86,6 +87,10 @@ const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((
 function avatar(p, cls = '') {
   const img = p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
   return `<div class="avatar ${cls}" style="--h:${hue(p.name)}"><span>${esc(initials(p.name))}</span>${img}</div>`;
+}
+// Stat boxes for a player card; long values (a career span such as 2008–2026) take two columns.
+function statBoxes(p) {
+  return Object.entries(p.stats || {}).map(([k, v]) => `<div class="stat-box${String(v).length > 6 ? ' wide' : ''}"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
 }
 function photoCredit(p) {
   return p.photo && p.credit ? `<div class="photo-credit">📷 ${esc(p.credit)}</div>` : '';

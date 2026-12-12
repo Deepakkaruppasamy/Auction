@@ -2,6 +2,8 @@
 
 A real-time, IPL-style cricket player auction. Run it from a laptop or TV, and team owners bid from their phones. It needs no database and no accounts: open a room, share the link and start bidding.
 
+Every new room comes loaded with **all 809 players who have played in the IPL, from the first season in 2008 to IPL 2026**, each with their career stats, role, nationality, previous team, base price and auction set.
+
 Built with Node.js, Express and Socket.IO. The front end is plain HTML, CSS and JavaScript with a neon, glass-panel design, and it can be installed as an app (PWA).
 
 ## Auction types
@@ -23,7 +25,7 @@ You can set a default type and change it for any player during the auction.
 - **Max you can bid**: each team keeps enough money to fill its minimum squad and role needs, and the app enforces it
 - **Right to Match (RTM)** with the IPL 2025 final raise: the winner gets one last raise before the old team decides to match
 - **Retentions** with per-team limits (total, capped and uncapped), fixed price slabs, and an option to make each retention use up an RTM card
-- **Accelerated round**: each team nominates players to bring back
+- **Accelerated round**: at any point between players, the auctioneer opens nominations; each team picks (from a searchable list) which of the players still waiting or unsold are auctioned next, and the rest become unsold
 - **Fill-up round**: once the main auction ends, teams still below the minimum squad can buy unsold players (prices can be cut)
 - Re-auction unsold players at full, 75% or 50% of base
 
@@ -52,7 +54,8 @@ You can set a default type and change it for any player during the auction.
 - Light and dark themes, a print view for squads, and install-as-app support
 
 **Data and safety**
-- No database: rooms live in server memory and are saved to `data/rooms.json` every few seconds
+- No database: rooms live in server memory, and each room that changed is saved to `data/rooms/<CODE>.json` every few seconds
+- Built for big player lists: the full player list is sent once (and again only if it changes), live updates carry only what changed, and messages are compressed
 - **Auto-backup in the host's browser**: if the server restarts, the host opens the room link and restores everything with one click, keeping the same room code and links
 - Export results (CSV), the full bid log (CSV) and a JSON backup that can be restored in the lobby
 - PINs and passwords are stored hashed; actions, chat, room creation and PIN attempts are rate-limited
@@ -76,16 +79,17 @@ Open http://localhost:3000. To try it alone, use one normal window as the auctio
 3. Add retentions if you use them.
 4. Share the invite link. Each owner picks a team and sets a PIN; co-owners join the same team with that PIN. You can also set PINs yourself and send each owner a private team link (**Private links**).
 5. Open the TV screen on a projector if you have one, then press **Start auction**.
-6. When it ends, use the Summary tab for squad checks, the fill-up round, exports and the trade window.
+6. With 800 players the full queue would take hours. After the marquee and early sets, press **📝 Accelerated round** in the auctioneer panel so teams choose who comes up next.
+7. When it ends, use the Summary tab for squad checks, the fill-up round, exports and the trade window.
 
 ## Player CSV
 
 The first row must be a header. Column names are matched loosely:
 
 ```csv
-name,role,country,base,set,prevTeam,capped,photo,credit,Matches,Runs,HS,SR,Wkts,Econ
-Virat Kohli,Batter,India,200,Marquee,BLR,yes,/players/virat-kohli.jpg,"Prime Minister's Office, GODL-India, via Wikimedia Commons",282,9336,113*,134.8,4,8.80
-Jasprit Bumrah,Bowler,India,200,Marquee,MUM,yes,/players/jasprit-bumrah.jpg,"Prime Minister's Office, GODL-India, via Wikimedia Commons",158,75,16*,87.2,187,7.34
+name,role,country,base,set,prevTeam,capped,photo,credit,Span,Matches,Runs,HS,Avg,SR,Wkts,Econ,Best,Bats,Bowls
+Virat Kohli,Batter,India,200,Marquee 1,BLR,yes,/players/virat-kohli.jpg,"Prime Minister's Office, GODL-India, via Wikimedia Commons",2008–2026,282,9336,113*,40.4,134.8,4,8.80,2/25,RHB,RM
+Jasprit Bumrah,Bowler,India,200,Bowlers 1,MUM,yes,/players/jasprit-bumrah.jpg,"Prime Minister's Office, GODL-India, via Wikimedia Commons",2013–2026,158,75,16*,9.4,87.2,187,7.34,5/10,RHB,RF
 ```
 
 - `base` is in lakhs (100 L = ₹1 Cr)
@@ -93,16 +97,21 @@ Jasprit Bumrah,Bowler,India,200,Marquee,MUM,yes,/players/jasprit-bumrah.jpg,"Pri
 - `prevTeam` is the team's short code and is used for RTM
 - `photo` is optional: an image web address (`https://…`), or an image you put in `public/players/`, written as `/players/name.jpg`
 - `credit` is optional text shown under the photo, such as the photographer and licence
-- Any other columns (up to 8) appear as stats on the player card
+- Any other columns (up to 12) appear as stats on the player card
+- Players are auctioned in the order of the rows (the **Shuffle** setting mixes players inside each set)
 
 Team lines use the form `Name, CODE, #colour`.
 
-## Sample players
+## The built-in player pool
 
-Every new room starts with 48 real IPL players, so you can try the app straight away.
+Every new room starts with **every player who has played in the IPL from 2008 to 2026: 809 players** (IPL began in 2008). Edit or replace the list in the lobby before the auction starts.
 
-- **Stats** (Matches, Runs, HS, SR, Wkts, Econ) are IPL career figures up to the end of IPL 2026. They were calculated from [Cricsheet](https://cricsheet.org) ball-by-ball data, which is shared under the ODC-By licence. Super overs are not counted.
-- **Photos** for 42 players come from Wikimedia Commons and are stored in `public/players/`, so they load fast even when everyone in the room is on the same Wi-Fi. Each player card credits the photographer and licence, and [PHOTO-CREDITS.md](PHOTO-CREDITS.md) lists every source. Heinrich Klaasen, Abhishek Sharma, Riyan Parag, Mayank Yadav, Harshit Rana and Ravi Bishnoi have no free photo yet, so they show their initials.
+- **Stats**: Span (first and last IPL season), Matches, Runs, HS, Avg, SR, Wkts, Econ and Best are IPL career figures up to the end of IPL 2026. They were calculated from [Cricsheet](https://cricsheet.org) ball-by-ball data (ODC-By licence); super overs are not counted. Bats and Bowls give the batting hand and bowling style (RHB/LHB, RF = right-arm fast, RFM, RMF, RM, OB = off-break, LB = leg-break, SLA = slow left-arm, LWS = left-arm wrist spin, LF, LFM, LMF, LM).
+- **Country and capped status** are as they were during the player's IPL career: their international team (from Cricsheet's international matches), otherwise their nationality on Wikidata. 497 players are capped and 357 are overseas.
+- **Roles** come from each player's Wikipedia infobox, with a few checked by hand, and from the ball-by-ball data where there is no infobox.
+- **Previous team** is the franchise they last played for (used for RTM). Players whose last team no longer exists (such as Deccan Chargers or Pune Warriors) have none.
+- **Base price and sets**: players are ranked by an all-time IPL impact score (runs weighted by strike rate, wickets weighted by economy, stumpings and matches). The top 80 start at ₹2 Cr, then ₹1.5 Cr, ₹1.25 Cr, ₹1 Cr, ₹75 L, ₹50 L, ₹40 L and ₹30 L. They are auctioned like an IPL mega auction: two marquee sets of 6, then rounds of capped batters, all-rounders, wicketkeepers and bowlers, each followed by the uncapped sets.
+- **Photos**: 343 players have one. 42 are stored in `public/players/`, and the other 301 load from Wikimedia Commons. Each player card credits the photographer and licence, and [PHOTO-CREDITS.md](PHOTO-CREDITS.md) lists every source. Players with no suitable free photo show their initials.
 
 ## Keyboard shortcuts (auctioneer)
 
@@ -130,7 +139,7 @@ This app must run as a **Web Service**, not a Static Site, because it uses a liv
 
 On the free plan:
 - The service sleeps after about 15 minutes without visitors, so the first visit afterwards takes 30–60 seconds. Open the site a minute before the auction starts.
-- Memory and `data/rooms.json` are wiped on every restart or redeploy. The host's browser keeps an automatic backup, so open the room link from the host's device and choose **Restore**. You can also download a JSON backup from the Summary tab.
+- Memory and the `data/` folder are wiped on every restart or redeploy. The host's browser keeps an automatic backup, so open the room link from the host's device and choose **Restore**. You can also download a JSON backup from the Summary tab.
 
 ## Project structure
 
@@ -141,7 +150,7 @@ lib/engine.js      auction rules and the lot state machine (all auction types, R
 lib/actions.js     team owner and public actions
 lib/host.js        auctioneer actions, backups and restore
 lib/view.js        what each connected person is allowed to see
-sample.js          sample teams and players
+sample.js          sample teams and the built-in player pool (every IPL player, 2008–2026)
 public/            the web app (index.html, css/, js/, icons, service worker)
 public/players/    sample player photos (credits in PHOTO-CREDITS.md)
 ```

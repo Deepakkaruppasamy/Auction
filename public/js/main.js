@@ -39,7 +39,16 @@ function showHome() {
 
 socket.on('connect', () => { $('chip-conn').className = 'chip chip-conn on'; if (code) enterRoom(code); });
 socket.on('disconnect', () => { $('chip-conn').className = 'chip chip-conn off'; });
-socket.on('state', (st) => { P = S; S = st; recvAt = Date.now(); render(); });
+socket.on('catalog', (c) => { CAT = c; });
+// Full player objects = catalog details + live fields ([id, status, soldTo, price, via, type]) for players that are not plain pending.
+function withPlayers(st) {
+  const ps = (CAT ? CAT.players : []).map((p) => ({ ...p, status: 'pending', soldTo: null, price: 0, via: null, type: null }));
+  for (const [id, status, soldTo, price, via, type] of st.pdyn || []) if (ps[id]) Object.assign(ps[id], { status, soldTo, price, via, type });
+  st.players = ps;
+  delete st.pdyn;
+  return st;
+}
+socket.on('state', (st) => { P = S; S = withPlayers(st); recvAt = Date.now(); render(); });
 
 function render() {
   if (!S) return;
@@ -70,7 +79,8 @@ function renderDone() {
   const top = sold.slice().sort((a, b) => b.price - a.price)[0];
   patch($('done'), `<div class="panel hud done-hero"><h2>🏁 Auction complete</h2>
     <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>
-    <div class="row center"><button class="btn-primary" data-a="goTab" data-tab="teams">See squads</button><button data-a="goTab" data-tab="summary">Summary & exports</button><button data-a="goTab" data-tab="trades">Trades</button>
+    ${S.nominations ? `<p>📝 Accelerated round: nominations are open (${S.nominations.teamsDone} of ${S.teams.length} teams have picked).</p>` : ''}
+    <div class="row center"><button class="btn-primary" data-a="goTab" data-tab="teams">See squads</button><button data-a="goTab" data-tab="summary">${S.nominations ? '📝 Nominate players' : 'Summary & exports'}</button><button data-a="goTab" data-tab="trades">Trades</button>
     ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}</div></div>
     <div class="purse-strip">${S.teams.map((t) => `<div class="purse-card" style="--c:${esc(t.color)}"><b>${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length} players</div>`).join('')}</div>`);
 }

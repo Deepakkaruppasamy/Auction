@@ -33,47 +33,61 @@ function renderTeams() {
 }
 
 // ---------------------------------------------------------------- Players
+const PAGE = 100;
+let plLimit = PAGE;
+const SORTS = {
+  order: ['Auction order', (a, b) => a.id - b.id],
+  base: ['Base price', (a, b) => b.base - a.base || a.id - b.id],
+  price: ['Price paid', (a, b) => b.price - a.price || a.id - b.id],
+  name: ['Name', (a, b) => a.name.localeCompare(b.name)],
+};
+const KINDS = { capped: (p) => p.capped, uncapped: (p) => !p.capped, overseas: isOverseas, indian: (p) => !isOverseas(p) };
 function buildPlayers() {
   $('tab-players').innerHTML = `<div class="row filters no-print">
-    <input id="pf-q" placeholder="Search players…">
+    <input id="pf-q" placeholder="Search name or country…">
     <select id="pf-status"><option value="">All statuses</option>${['pending', 'sold', 'retained', 'unsold', 'withdrawn'].map((s) => `<option>${s}</option>`).join('')}</select>
     <select id="pf-role"><option value="">All roles</option>${['Batter', 'Wicketkeeper', 'All-rounder', 'Bowler'].map((r) => `<option>${r}</option>`).join('')}</select>
+    <select id="pf-kind"><option value="">Capped & uncapped</option><option value="capped">Capped</option><option value="uncapped">Uncapped</option><option value="overseas">Overseas ✈</option><option value="indian">Indian</option></select>
     <select id="pf-set"></select><select id="pf-team"></select>
+    <select id="pf-sort">${Object.entries(SORTS).map(([k, [label]]) => `<option value="${k}">Sort: ${label}</option>`).join('')}</select>
     <label class="small team-only" style="margin:0"><input type="checkbox" id="pf-wish"> ★ wishlist</label>
     <span id="pf-count" class="muted small"></span><button class="host-only btn-primary" data-a="addPlayer">＋ Add player</button></div>
     <div class="panel table-wrap"><table class="data" id="players-table"></table></div>`;
-  ['pf-q', 'pf-status', 'pf-role', 'pf-set', 'pf-team', 'pf-wish'].forEach((id) => $(id).addEventListener('input', renderPlayers));
+  ['pf-q', 'pf-status', 'pf-role', 'pf-kind', 'pf-set', 'pf-team', 'pf-sort', 'pf-wish'].forEach((id) => $(id).addEventListener('input', () => { plLimit = PAGE; renderPlayers(); }));
   $('tab-players')._built = true;
 }
 function renderPlayers() {
   if (!$('tab-players')._built) buildPlayers();
   setOptions($('pf-set'), `<option value="">All sets</option>${[...new Set(S.players.map((p) => p.set))].map((s) => `<option>${esc(s)}</option>`).join('')}`);
   setOptions($('pf-team'), `<option value="">All teams</option>${S.teams.map((t) => `<option value="${t.id}">${esc(t.code)}</option>`).join('')}`);
-  const q = $('pf-q').value.trim().toLowerCase(); const st = $('pf-status').value; const rl = $('pf-role').value;
+  const q = $('pf-q').value.trim().toLowerCase(); const st = $('pf-status').value; const rl = $('pf-role').value; const kind = KINDS[$('pf-kind').value];
   const set = $('pf-set').value; const tm = $('pf-team').value; const wo = $('pf-wish').checked;
-  const list = S.players.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!st || p.status === st) && (!rl || p.role === rl)
-    && (!set || p.set === set) && (!tm || p.soldTo === tm) && (!wo || (S.wishlist && S.wishlist[p.id])));
+  const list = S.players.filter((p) => (!q || p.name.toLowerCase().includes(q) || p.country.toLowerCase().includes(q)) && (!st || p.status === st) && (!rl || p.role === rl)
+    && (!kind || kind(p)) && (!set || p.set === set) && (!tm || p.soldTo === tm) && (!wo || (S.wishlist && S.wishlist[p.id])))
+    .sort((SORTS[$('pf-sort').value] || SORTS.order)[1]);
   $('pf-count').textContent = `${list.length} of ${S.players.length}`;
   const onBlock = S.lot && S.lot.stage !== 'result' ? S.lot.pid : null;
-  patch($('players-table'), '<tr><th>Player</th><th>Role</th><th>Country</th><th>Set</th><th>Base</th><th>Prev</th><th>Status</th><th>Team</th><th>Price</th><th></th></tr>' + list.slice(0, 400).map((p) => {
+  const inQueue = new Set(S.queue);
+  patch($('players-table'), '<tr><th>Player</th><th>Role</th><th>Country</th><th>Set</th><th>Base</th><th>Prev</th><th>Status</th><th>Team</th><th>Price</th><th></th></tr>' + list.slice(0, plLimit).map((p) => {
     const acts = [`<a href="#" data-a="playerInfo" data-pid="${p.id}">info</a>`];
     if (S.wishlist && ['pending', 'unsold'].includes(p.status)) acts.push(`<a href="#" data-a="wishEdit" data-pid="${p.id}" title="Wishlist">${S.wishlist[p.id] ? '★' : '☆'}</a>`);
     if (isHost()) {
       if (p.id === onBlock) acts.push('<span class="muted">on the block</span>');
-      else if (p.status === 'pending' && S.queue.includes(p.id)) acts.push(`<a href="#" data-a="pickNext" data-pid="${p.id}">next</a>`);
+      else if (p.status === 'pending' && inQueue.has(p.id)) acts.push(`<a href="#" data-a="pickNext" data-pid="${p.id}">next</a>`);
       if (['sold', 'retained'].includes(p.status) && p.id !== onBlock) acts.push(`<a href="#" data-a="revert" data-pid="${p.id}">return</a>`);
       acts.push(`<a href="#" data-a="editPlayer" data-pid="${p.id}">edit</a>`);
     }
     return `<tr><td><div class="p-cell">${avatar(p, 'sm')}<span>${esc(p.name)}</span></div></td><td>${ROLE_SHORT[p.role]}</td><td>${esc(p.country)}${isOverseas(p) ? ' ✈' : ''}</td><td>${esc(p.set)}</td><td class="num">${money(p.base)}</td><td>${esc(p.prevTeam)}</td>
       <td><span class="status ${p.status}">${p.status}${p.via === 'rtm' ? ' · RTM' : p.via === 'trade' ? ' · trade' : ''}</span></td><td>${p.soldTo ? tname(p.soldTo) : ''}</td><td class="num">${p.price ? money(p.price) : ''}</td><td class="small">${acts.join(' · ')}</td></tr>`;
-  }).join('') + (list.length > 400 ? '<tr><td colspan="10" class="muted">Showing the first 400. Use the filters to narrow it down.</td></tr>' : ''));
+  }).join('') + (list.length > plLimit ? `<tr><td colspan="10" class="center no-print"><button class="btn-sm" data-a="morePlayers">Show ${Math.min(PAGE, list.length - plLimit)} more</button> <span class="muted small">showing ${plLimit} of ${list.length} · filters narrow it down</span></td></tr>` : ''));
 }
+UI.morePlayers = () => { plLimit += PAGE; renderPlayers(); };
 
 UI.playerInfo = async (d) => {
   const p = S.players[+d.pid];
   const r = await act('history', { pid: p.id });
   const rows = (r.bids || []).slice().reverse().map((b) => `<tr><td class="muted small">${clock(b.at)}</td><td>${b.team ? tname(b.team) : '—'}</td><td>${esc(b.kind)}</td><td class="num">${b.amount ? money(b.amount) : ''}</td></tr>`).join('');
-  const stats = Object.entries(p.stats || {}).map(([k, v]) => `<div class="stat-box"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+  const stats = statBoxes(p);
   openModal(p.name, `<div class="pc-main" style="margin-bottom:12px">${avatar(p, 'xl')}<div class="pc-info"><div class="tags">${playerTags(p)}</div>${stats ? `<div class="stats-grid">${stats}</div>` : ''}
     <p>${esc(p.set)} · <span class="status ${p.status}">${p.status}</span>${p.soldTo ? ` · ${tname(p.soldTo)} ${money(p.price)}` : ''}</p>${photoCredit(p)}</div></div>
     <h3>Bid history</h3><div class="table-wrap" style="max-height:300px"><table class="data"><tr><th>Time</th><th>Team</th><th>Event</th><th>Amount</th></tr>${rows || '<tr><td colspan="4" class="muted">No bids yet</td></tr>'}</table></div>`);
@@ -132,24 +146,48 @@ function wishModal(pid) {
 }
 
 // ---------------------------------------------------------------- Summary
+function buildSummary() {
+  $('tab-summary').innerHTML = `<div id="sm-nom" class="panel hud hidden"><div id="sm-nom-head"></div>
+      <div class="row filters"><input id="nom-q" placeholder="Search remaining players…">
+        <select id="nom-role"><option value="">All roles</option>${['Batter', 'Wicketkeeper', 'All-rounder', 'Bowler'].map((r) => `<option>${r}</option>`).join('')}</select>
+        <select id="nom-show"><option value="">Everyone who can be nominated</option><option value="picked">Nominated so far</option><option value="mine" class="team-only">My picks</option></select></div>
+      <div id="sm-nom-list"></div><div id="sm-nom-foot"></div></div>
+    <div id="sm-rest"></div>`;
+  ['nom-q', 'nom-role', 'nom-show'].forEach((id) => $(id).addEventListener('input', renderSummary));
+  $('tab-summary')._built = true;
+}
+// Accelerated round: teams nominate who comes back from the players still waiting or unsold.
+function renderNominations() {
+  const n = S.nominations; const mt = myTeam();
+  $('sm-nom').classList.toggle('hidden', !n);
+  if (!n) return;
+  const inQueue = new Set(S.queue);
+  const q = $('nom-q').value.trim().toLowerCase(); const role = $('nom-role').value; const show = $('nom-show').value;
+  const elig = S.players.filter((p) => p.status === 'unsold' || (p.status === 'pending' && inQueue.has(p.id)));
+  const list = elig.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!role || p.role === role)
+    && (show !== 'picked' || n.counts[p.id]) && (show !== 'mine' || n.mine.includes(p.id)))
+    .sort((a, b) => n.mine.includes(b.id) - n.mine.includes(a.id) || (n.counts[b.id] || 0) - (n.counts[a.id] || 0) || b.base - a.base || a.id - b.id);
+  const shown = list.slice(0, 80);
+  patch($('sm-nom-head'), `<h3>📝 Accelerated round · nominations open</h3>
+    <p class="muted small">Each team nominates up to ${n.max} of the ${elig.length} players still waiting or unsold (base at ${Math.round(n.factor * 100)}%). Only nominated players are auctioned next; the rest become unsold and can be re-auctioned later. ${n.teamsDone} team(s) have nominated so far.</p>
+    ${mt ? `<p class="small">Your picks: <b>${n.mine.length}/${n.max}</b>${n.mine.length ? ` · ${n.mine.map((id) => esc(S.players[id].name)).join(', ')}` : ''}</p>` : ''}`);
+  patch($('sm-nom-list'), `<div class="pick-list">${shown.map((p) => {
+    const on = n.mine.includes(p.id);
+    const label = `${esc(p.name)} <span class="muted small">${ROLE_SHORT[p.role]} · ${esc(p.country)} · ${money(p.base)} · ${p.status}</span>${n.counts[p.id] ? ` <span class="tag">${n.counts[p.id]} nomination${n.counts[p.id] > 1 ? 's' : ''}</span>` : ''}`;
+    return mt ? `<button class="pick pick-btn ${on ? 'on' : ''}" data-a="nominate" data-pid="${p.id}">${on ? '☑' : '☐'} ${label}</button>` : `<div class="pick">${label}</div>`;
+  }).join('') || '<span class="muted small">No players match.</span>'}</div>${list.length > shown.length ? `<p class="muted small">Showing ${shown.length} of ${list.length}. Search to find others.</p>` : ''}`);
+  patch($('sm-nom-foot'), isHost() ? `<div class="row"><button class="btn-primary" data-a="nomClose">Close nominations & start (${Object.keys(n.counts).length} nominated)</button><button data-a="nomCancel">Cancel</button></div>` : '');
+}
 function renderSummary() {
+  if (!$('tab-summary')._built) buildSummary();
+  renderNominations();
   const sold = S.players.filter((p) => p.status === 'sold'); const kept = S.players.filter((p) => p.status === 'retained');
   const unsold = S.players.filter((p) => p.status === 'unsold');
   const below = S.teams.filter((t) => squadCheck(t).length);
   const tiles = [['Sold', sold.length], ['Retained', kept.length], ['Unsold', unsold.length], ['In queue', S.queue.length],
     ['Spent at auction', money(sold.reduce((s, p) => s + p.price, 0))], ['RTM used', sold.filter((p) => p.via === 'rtm').length], ['Bids placed', S.bidCount]];
-  const n = S.nominations; const mt = myTeam();
-  let nom = '';
-  if (n) {
-    const elig = S.players.filter((p) => p.status === 'unsold' || (p.status === 'pending' && S.queue.includes(p.id)));
-    nom = `<div class="panel hud"><h3>📝 Accelerated round · nominations open</h3>
-      <p class="muted small">Each team can nominate up to ${n.max} players (base at ${Math.round(n.factor * 100)}%). Only nominated players are auctioned; the other remaining players become unsold. ${n.teamsDone} team(s) have nominated so far.</p>
-      ${mt ? `<div class="pick-list">${elig.map((p) => `<label class="pick"><input type="checkbox" data-a="nominate" data-pid="${p.id}" ${n.mine.includes(p.id) ? 'checked' : ''}> ${esc(p.name)} <span class="muted small">${ROLE_SHORT[p.role]} · ${money(p.base)} · ${p.status}</span>${n.counts[p.id] ? ` <span class="tag">${n.counts[p.id]} nominations</span>` : ''}</label>`).join('')}</div><p class="small">Your picks: ${n.mine.length}/${n.max}</p>` : ''}
-      ${isHost() ? `<p class="small">Nominated: ${Object.keys(n.counts).length ? Object.entries(n.counts).sort((a, b) => b[1] - a[1]).map(([id, c]) => `${esc(S.players[id].name)} (${c})`).join(', ') : 'none yet'}</p>
-        <div class="row"><button class="btn-primary" data-a="nomClose">Close nominations & start</button><button data-a="nomCancel">Cancel</button></div>` : ''}</div>`;
-  }
-  patch($('tab-summary'), `${nom}
-    <div class="tiles">${tiles.map(([k, v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+  const n = S.nominations;
+  patch($('sm-rest'), `<div class="tiles">${tiles.map(([k, v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
     <div class="panel"><h3>Exports</h3><div class="row"><button class="btn-primary" data-a="exportCSV">Results (CSV)</button><button data-a="exportBids">Bid history (CSV)</button><button data-a="printSquads">Squads (print / PDF)</button><button class="host-only" data-a="exportBackup">Backup file (JSON)</button></div></div>
     <div class="panel host-only"><h3>Auctioneer tools</h3>
       <div class="row"><select id="sm-factor" onchange="smFactor=this.value">${[['1', 'at the same base price'], ['0.75', 'at 75% of base'], ['0.5', 'at 50% of base']].map(([v, l]) => `<option value="${v}" ${smFactor === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -165,7 +203,7 @@ function renderSummary() {
       <div class="panel"><h3>Top buy by role</h3>${S.roles.map((r) => { const b = [...sold, ...kept].filter((p) => p.role === r).sort((x, y) => y.price - x.price)[0]; return `<div class="row"><b style="width:120px">${r}</b>${b ? `${esc(b.name)} · ${money(b.price)} ${tname(b.soldTo)}` : '<span class="muted">—</span>'}</div>`; }).join('')}
         <h3 style="margin-top:16px">By auction type</h3>${Object.entries(S.types).map(([k, v]) => { const ps = sold.filter((p) => p.type === k); return `<div class="row"><span style="flex:1">${esc(v)}</span><b class="num">${ps.length}</b> · ${money(ps.reduce((s, p) => s + p.price, 0))}</div>`; }).join('')}</div>
     </div>
-    <div class="panel"><h3>Unsold players</h3><div class="row">${unsold.map((p) => `<span class="tag">${esc(p.name)} · ${money(p.base)}</span>`).join('') || '<span class="muted">None</span>'}</div></div>`);
+    <div class="panel"><h3>Unsold players (${unsold.length})</h3><div class="row">${unsold.slice(0, 120).map((p) => `<span class="tag">${esc(p.name)} · ${money(p.base)}</span>`).join('') || '<span class="muted">None</span>'}${unsold.length > 120 ? `<span class="muted small">and ${unsold.length - 120} more (see the Players tab)</span>` : ''}</div></div>`);
 }
 
 UI.requeue = () => act('requeue', { factor: +smFactor });
