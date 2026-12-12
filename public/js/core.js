@@ -1,0 +1,154 @@
+// core.js — shared state and helpers used by every other script. Money is in lakhs.
+/* global io */
+const socket = io({ transports: ['websocket', 'polling'] });
+const $ = (id) => document.getElementById(id);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (l) => (l >= 100 ? `₹${+(l / 100).toFixed(2)} Cr` : `₹${l} L`);
+const moneyWords = (l) => (l >= 100 ? `${+(l / 100).toFixed(2)} crore` : `${l} lakh`);
+const isOverseas = (p) => String(p.country || '').trim().toLowerCase() !== 'india';
+const ROLE_SHORT = { Batter: 'BAT', Wicketkeeper: 'WK', 'All-rounder': 'AR', Bowler: 'BOWL' };
+const ROLE_COLOR = { Batter: 'var(--cyan)', Wicketkeeper: 'var(--amber)', 'All-rounder': 'var(--violet)', Bowler: 'var(--magenta)' };
+const UI = {};            // click handlers: <button data-a="name" data-x="..."> calls UI.name(dataset, el)
+
+let S = null;             // latest state from the server
+let P = null;             // previous state (for alerts)
+let recvAt = 0;           // when S arrived (local countdowns)
+let code = null;          // current room code
+let tab = 'auction';
+const params = new URLSearchParams(location.search);
+const TV = params.get('tv') === '1';
+const prefs = Object.assign({ sound: false, voice: false, theme: 'dark' }, safeJSON(localStorage.getItem('arena-prefs')));
+function safeJSON(s, d = {}) { try { return JSON.parse(s) || d; } catch { return d; } }
+function savePrefs() { localStorage.setItem('arena-prefs', JSON.stringify(prefs)); }
+
+const authKey = (c) => `arena-auth-${c}`;
+const getAuth = (c) => safeJSON(localStorage.getItem(authKey(c)));
+const setAuth = (c, a) => localStorage.setItem(authKey(c), JSON.stringify({ ...getAuth(c), ...a }));
+
+const team = (id) => (S ? S.teams.find((t) => t.id === id) : null);
+const squad = (t) => S.players.filter((p) => p.soldTo === t.id);
+const isHost = () => !!S && S.role === 'host';
+const myTeam = () => (S && S.teamId ? team(S.teamId) : null);
+const lotPlayer = () => (S && S.lot ? S.players[S.lot.pid] : null);
+const topBid = (lot) => (lot && lot.trail.length ? lot.trail[lot.trail.length - 1] : null);
+const tname = (id) => { const t = team(id); return t ? `<span class="tname" style="--c:${esc(t.color)}">${esc(t.code)}</span>` : '—'; };
+const tdot = (t) => `<i class="tdot" style="--c:${esc(t.color)}"></i>`;
+const inviteUrl = () => `${location.origin}/?room=${S.code}`;
+
+function toast(msg, kind = 'err') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`; el.textContent = msg;
+  $('toasts').appendChild(el);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  setTimeout(() => el.remove(), kind === 'err' ? 4200 : 3000);
+}
+function act(type, data = {}) {
+  return new Promise((resolve) => {
+    socket.timeout(8000).emit('act', { ...data, type }, (err, res) => {
+      if (err) { toast('No answer from the server. Check your connection.'); return resolve({ error: 'timeout' }); }
+      if (res && res.error) toast(res.error);
+      resolve(res || {});
+    });
+  });
+}
+// Replace an element's HTML only when it changed, and never while the user is typing inside it.
+function patch(el, html) {
+  if (!el) return;
+  const a = document.activeElement;
+  if (a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (el._html === html) return;
+  el._html = html; el.innerHTML = html;
+}
+// Rebuild only when the "mode" changes (keeps what the user typed inside forms).
+function patchMode(el, mode, html) {
+  if (!el || el._mode === mode) return false;
+  el._mode = mode; el.innerHTML = html;
+  return true;
+}
+function setOptions(sel, html) {
+  if (!sel || document.activeElement === sel || sel._html === html) return;
+  const v = sel.value; sel.innerHTML = html; sel._html = html;
+  if ([...sel.options].some((o) => o.value === v)) sel.value = v;
+}
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const csvCell = (c) => `"${String(c ?? '').replace(/"/g, '""')}"`;
+const toCSV = (rows) => rows.map((r) => r.map(csvCell).join(',')).join('\n');
+const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function hue(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; }
+const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+function avatar(p, cls = '') {
+  const img = p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  return `<div class="avatar ${cls}" style="--h:${hue(p.name)}"><span>${esc(initials(p.name))}</span>${img}</div>`;
+}
+function playerTags(p) {
+  const prev = p.prevTeam && S.teams.find((t) => t.code === p.prevTeam);
+  return [
+    `<span class="tag" style="border-color:${ROLE_COLOR[p.role]};color:${ROLE_COLOR[p.role]}">${esc(p.role)}</span>`,
+    `<span class="tag ${isOverseas(p) ? 'os' : ''}">${esc(p.country)}${isOverseas(p) ? ' ✈' : ''}</span>`,
+    `<span class="tag ${p.capped ? 'cap' : ''}">${p.capped ? 'Capped' : 'Uncapped'}</span>`,
+    `<span class="tag">Base ${money(p.base)}</span>`,
+    prev && S.cfg.rtm ? `<span class="tag rtm">RTM ${esc(prev.code)} · ${prev.rtmLeft} left</span>` : '',
+    S.wishlist && S.wishlist[p.id] ? `<span class="tag wish">★ Wishlist${S.wishlist[p.id].max ? ` ≤ ${money(S.wishlist[p.id].max)}` : ''}${S.wishlist[p.id].auto ? ' · auto' : ''}</span>` : '',
+  ].join('');
+}
+
+// ---------- modal ----------
+function openModal(title, html, onMount) {
+  $('modal-title').textContent = title;
+  $('modal-body').innerHTML = html;
+  $('modal').classList.remove('hidden');
+  if (onMount) onMount($('modal-body'));
+  const f = $('modal-body').querySelector('input:not([type=hidden]),select,textarea');
+  if (f) setTimeout(() => f.focus(), 40);
+}
+function closeModal() { $('modal').classList.add('hidden'); $('modal-body').innerHTML = ''; }
+UI.closeModal = closeModal;
+function ask(title, fields, submitLabel = 'OK') { // fields: [{id,label,type,value,placeholder}] -> Promise<values|null>
+  return new Promise((resolve) => {
+    openModal(title, `${fields.map((f) => `<label>${esc(f.label)} <input id="ask-${f.id}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder || '')}" ${f.step ? `step="${f.step}"` : ''}></label>`).join('')}
+      <div class="row"><button class="btn-primary" id="ask-ok">${esc(submitLabel)}</button><button class="btn-ghost" id="ask-cancel">Cancel</button></div>`, (b) => {
+      const done = (v) => { closeModal(); resolve(v); };
+      b.querySelector('#ask-ok').onclick = () => done(Object.fromEntries(fields.map((f) => [f.id, b.querySelector(`#ask-${f.id}`).value.trim()])));
+      b.querySelector('#ask-cancel').onclick = () => done(null);
+      b.addEventListener('keydown', (e) => { if (e.key === 'Enter') b.querySelector('#ask-ok').click(); });
+    });
+  });
+}
+
+// ---------- sound, voice, vibration ----------
+let audioCtx = null;
+function beep(freq, dur = 0.12, type = 'sine', vol = 0.12, delay = 0) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime + delay;
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  } catch { /* no audio */ }
+}
+const SFX = {
+  bid: () => { beep(880, 0.07, 'square', 0.05); beep(1320, 0.06, 'square', 0.04, 0.05); },
+  outbid: () => { beep(520, 0.12, 'sawtooth', 0.07); beep(360, 0.18, 'sawtooth', 0.07, 0.12); },
+  sold: () => [392, 523, 659, 784, 1046].forEach((f, i) => beep(f, 0.4, 'triangle', 0.13, i * 0.08)),
+  unsold: () => { beep(220, 0.3, 'sawtooth', 0.07); beep(140, 0.5, 'sawtooth', 0.07, 0.2); },
+  alert: () => [880, 1175, 1568].forEach((f, i) => beep(f, 0.12, 'sine', 0.1, i * 0.1)),
+  tick: () => beep(1500, 0.03, 'square', 0.025),
+  start: () => [262, 392, 523].forEach((f, i) => beep(f, 0.25, 'triangle', 0.1, i * 0.12)),
+};
+function sfx(name) { if (prefs.sound && SFX[name]) SFX[name](); }
+function speak(text, urgent) {
+  if (!prefs.voice || !('speechSynthesis' in window)) return;
+  if (urgent) speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.05; u.pitch = 0.95;
+  speechSynthesis.speak(u);
+}
+function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch { /* not supported */ } }

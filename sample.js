@@ -53,11 +53,11 @@ Mitchell Starc,Bowler,Australia,200,Bowlers,KOL
 Kagiso Rabada,Bowler,South Africa,200,Bowlers,PUN
 Bhuvneshwar Kumar,Bowler,India,150,Bowlers,HYD
 Josh Hazlewood,Bowler,Australia,200,Bowlers,
-Tilak Varma,Batter,India,75,Uncapped & Young,MUM
-Rinku Singh,Batter,India,75,Uncapped & Young,KOL
-Abhishek Sharma,All-rounder,India,75,Uncapped & Young,HYD
-Riyan Parag,All-rounder,India,50,Uncapped & Young,RAJ
-Mayank Yadav,Bowler,India,30,Uncapped & Young,LKO
-Harshit Rana,Bowler,India,30,Uncapped & Young,KOL
-Nitish Kumar Reddy,All-rounder,India,30,Uncapped & Young,HYD
-Ravi Bishnoi,Bowler,India,50,Uncapped & Young,LKO`;
+Tilak Varma,Batter,India,75,Emerging,MUM
+Rinku Singh,Batter,India,75,Emerging,KOL
+Abhishek Sharma,All-rounder,India,75,Emerging,HYD
+Riyan Parag,All-rounder,India,50,Emerging,RAJ
+Mayank Yadav,Bowler,India,30,Emerging,LKO
+Harshit Rana,Bowler,India,30,Emerging,KOL
+Nitish Kumar Reddy,All-rounder,India,30,Emerging,HYD
+Ravi Bishnoi,Bowler,India,50,Emerging,LKO`;

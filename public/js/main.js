@@ -1,0 +1,136 @@
+// main.js — joining rooms, rendering, tabs, click handling and boot.
+let pendingPin = null; // from a private team link: { team, pin }
+
+function enterRoom(c, viewPass) {
+  code = String(c).toUpperCase().trim();
+  const a = getAuth(code);
+  socket.emit('join', { code, hostKey: a.hostKey, teamId: a.teamId, token: a.token, viewPass: viewPass || a.viewPass, name: localStorage.getItem('arena-name') || '' }, (res) => {
+    if (!res || res.error) {
+      if (res && res.notFound) {
+        const c2 = code; code = null; showHome();
+        if (!offerRecovery(c2)) toast('Room not found. Check the code.');
+        return;
+      }
+      if (res && res.needPass) return askPassword(code, res.error);
+      return toast((res && res.error) || 'Could not join the room.');
+    }
+    if (viewPass) setAuth(code, { viewPass });
+    if (a.teamId && res.role === 'viewer') setAuth(code, { teamId: null, token: null });
+    history.replaceState(null, '', `/?room=${code}${TV ? '&tv=1' : ''}`);
+    if (pendingPin && res.role !== 'host') {
+      const { team: tid, pin } = pendingPin; pendingPin = null;
+      if (res.teamId !== tid) setTimeout(() => S && UI.claim({ team: tid }, null, pin), 300);
+    }
+  });
+}
+async function askPassword(c, msg) {
+  const v = await ask('Private room', [{ id: 'pass', label: msg || 'Room password', type: 'password' }], 'Enter');
+  if (v && v.pass) enterRoom(c, v.pass); else { code = null; showHome(); }
+}
+function showHome() {
+  S = null;
+  history.replaceState(null, '', '/');
+  document.body.classList.remove('is-host', 'is-team');
+  $('home').classList.remove('hidden'); $('room').classList.add('hidden');
+  $('tabs').classList.add('hidden'); $('room-chips').classList.add('hidden');
+  $('room-title').textContent = 'AUCTION ARENA';
+  renderRecover();
+}
+
+socket.on('connect', () => { $('chip-conn').className = 'chip chip-conn on'; if (code) enterRoom(code); });
+socket.on('disconnect', () => { $('chip-conn').className = 'chip chip-conn off'; });
+socket.on('state', (st) => { P = S; S = st; recvAt = Date.now(); render(); });
+
+function render() {
+  if (!S) return;
+  document.body.classList.toggle('is-host', isHost());
+  document.body.classList.toggle('is-team', !!myTeam());
+  $('home').classList.add('hidden'); $('room').classList.remove('hidden');
+  $('tabs').classList.remove('hidden'); $('room-chips').classList.remove('hidden');
+  $('room-title').textContent = S.title; document.title = `${S.title} · Auction Arena`;
+  $('chip-code').textContent = S.code;
+  const mt = myTeam();
+  patch($('chip-role'), isHost() ? '🎙️ Auctioneer' : mt ? `${tdot(mt)}${esc(mt.code)}` : `👀 Viewer · ${S.viewers} online`);
+  $('lobby').classList.toggle('hidden', S.phase !== 'lobby');
+  $('live').classList.toggle('hidden', S.phase !== 'live');
+  $('done').classList.toggle('hidden', S.phase !== 'done');
+  if (S.phase === 'lobby') renderLobby();
+  if (S.phase === 'live') { renderLive(); liveEvents(P); }
+  if (S.phase === 'done') renderDone();
+  renderChat();
+  ({ teams: renderTeams, players: renderPlayers, summary: renderSummary, trades: renderTrades }[tab] || (() => {}))();
+  document.querySelector('#tabs [data-tab=summary]').classList.toggle('badge', !!S.nominations);
+  document.querySelector('#tabs [data-tab=trades]').classList.toggle('badge', S.trades.some((t) => t.status === 'pending' && mt && t.to === mt.id));
+  if (P && P.code === S.code && P.phase === 'live' && S.phase === 'done') { sfx('start'); speak('The auction is complete', true); }
+  autoBackup();
+}
+
+function renderDone() {
+  const sold = S.players.filter((p) => p.status === 'sold');
+  const top = sold.slice().sort((a, b) => b.price - a.price)[0];
+  patch($('done'), `<div class="panel hud done-hero"><h2>🏁 Auction complete</h2>
+    <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>
+    <div class="row center"><button class="btn-primary" data-a="goTab" data-tab="teams">See squads</button><button data-a="goTab" data-tab="summary">Summary & exports</button><button data-a="goTab" data-tab="trades">Trades</button>
+    ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}</div></div>
+    <div class="purse-strip">${S.teams.map((t) => `<div class="purse-card" style="--c:${esc(t.color)}"><b>${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length} players</div>`).join('')}</div>`);
+}
+
+function renderChat() {
+  const el = $('chat-log'); const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 12;
+  patch(el, S.chat.map((m) => `<li><b style="color:${esc(m.color || 'var(--cyan)')}">${esc(m.who)}</b> ${esc(m.text)}</li>`).join('') || '<li class="muted">No messages yet</li>');
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+function switchTab(name) {
+  tab = name;
+  $$('#tabs [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
+  render();
+}
+$$('#tabs [data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+UI.goTab = (d) => switchTab(d.tab);
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  const fn = UI[el.dataset.a];
+  if (!fn) return;
+  e.preventDefault();
+  fn(el.dataset, el);
+});
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+$('chip-code').onclick = () => UI.copyInvite();
+
+$('form-create').onsubmit = (e) => {
+  e.preventDefault();
+  socket.emit('create', { title: $('create-title').value }, (res) => {
+    if (!res || res.error) return toast((res && res.error) || 'Could not create the room.');
+    setAuth(res.code, { hostKey: res.hostKey });
+    enterRoom(res.code);
+  });
+};
+$('form-join').onsubmit = (e) => {
+  e.preventDefault();
+  const c = $('join-code').value.trim();
+  if (!c) return toast('Enter a room code.');
+  localStorage.setItem('arena-name', $('join-name').value.trim());
+  enterRoom(c);
+};
+$('join-name').value = localStorage.getItem('arena-name') || '';
+$('form-chat').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('chat-text').value.trim();
+  if (!text) return;
+  act('chat', { text, name: localStorage.getItem('arena-name') || '' }).then((r) => r.ok && ($('chat-text').value = ''));
+};
+
+// ---------- boot ----------
+const roomParam = params.get('room');
+if (roomParam) {
+  const c = roomParam.toUpperCase();
+  if (params.get('host')) setAuth(c, { hostKey: params.get('host') });
+  if (params.get('team') && params.get('pin')) pendingPin = { team: params.get('team'), pin: params.get('pin') };
+  history.replaceState(null, '', `/?room=${c}${TV ? '&tv=1' : ''}`); // keep secrets out of the address bar
+  code = c;
+  if (socket.connected) enterRoom(c);
+} else showHome();

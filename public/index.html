@@ -1,266 +1,119 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cricket Auction</title>
-<link rel="stylesheet" href="style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060f">
+<meta name="description" content="Real-time cricket player auctions: English, Dutch, sealed-bid and Vickrey, with RTM, retentions and trades.">
+<title>Auction Arena</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Exo+2:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
-<header>
-  <div class="brand">🏏 <span id="room-title">Cricket Auction</span></div>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<header class="topbar">
+  <a class="brand" href="/"><span class="logo">◈</span><span id="room-title">AUCTION ARENA</span></a>
   <div id="room-chips" class="chips hidden">
-    <span class="chip" id="chip-code" title="Room code — click to copy invite link"></span>
+    <button class="chip chip-code" id="chip-code" title="Copy invite link"></button>
     <span class="chip" id="chip-role"></span>
-    <span class="chip" id="chip-conn">●</span>
+    <span class="chip chip-conn" id="chip-conn" title="Connection">●</span>
   </div>
-  <nav id="tabs" class="hidden">
+  <nav id="tabs" class="tabs hidden">
     <button data-tab="auction" class="active">Auction</button>
     <button data-tab="teams">Teams</button>
     <button data-tab="players">Players</button>
     <button data-tab="summary">Summary</button>
-    <button id="btn-sound" class="ghost" title="Sound on/off">🔇</button>
+    <button data-tab="trades">Trades</button>
   </nav>
+  <div class="tools">
+    <button class="icon-btn" id="btn-tv" title="TV / projector screen">📺</button>
+    <button class="icon-btn" id="btn-voice" title="Voice announcer">🗣️</button>
+    <button class="icon-btn" id="btn-sound" title="Sound effects">🔇</button>
+    <button class="icon-btn" id="btn-theme" title="Light / dark theme">🌓</button>
+    <button class="icon-btn host-only" id="btn-keys" title="Keyboard shortcuts">⌨️</button>
+    <button class="icon-btn hidden" id="btn-install" title="Install the app">⬇️</button>
+  </div>
 </header>
 
 <main>
-  <!-- ================= HOME ================= -->
   <section id="home">
     <div class="hero">
-      <h1>Run a live cricket player auction</h1>
-      <p class="muted">The auctioneer creates a room, team owners join from their phones, and everyone sees the bidding live. English, Dutch, sealed-bid and Vickrey auctions, with RTM cards and retentions.</p>
+      <div class="hero-kicker">Real-time cricket player auctions</div>
+      <h1 class="hero-title">AUCTION <span>ARENA</span></h1>
+      <p class="muted">Run it from a laptop or TV, and owners bid from their phones. English, Dutch, sealed-bid and Vickrey auctions, plus RTM, retentions, auto-bid and trades.</p>
     </div>
     <div class="grid2">
-      <form class="card" id="form-create">
-        <h3>🎙️ Create an auction (auctioneer)</h3>
+      <form class="panel hud" id="form-create">
+        <h3>🎙️ Host an auction</h3>
         <label>Auction name <input id="create-title" placeholder="e.g. Office League 2027" maxlength="60"></label>
-        <button class="primary">Create room</button>
+        <button class="btn-primary">Create room</button>
       </form>
-      <form class="card" id="form-join">
+      <form class="panel hud" id="form-join">
         <h3>🙋 Join an auction</h3>
-        <label>Room code <input id="join-code" placeholder="ABCDE" maxlength="5" style="text-transform:uppercase"></label>
+        <label>Room code <input id="join-code" placeholder="ABCDE" maxlength="5" autocomplete="off" class="code-input"></label>
         <label>Your name <input id="join-name" placeholder="optional" maxlength="30"></label>
-        <button class="primary">Join</button>
+        <button class="btn-primary">Join room</button>
       </form>
     </div>
-    <div class="card">
+    <div id="recover-box" class="panel hidden"></div>
+    <div class="panel">
       <h3>Auction types</h3>
-      <ul class="types">
-        <li><b>English</b> — the classic IPL style. Bids go up in steps; when the timer runs out, the highest bidder wins.</li>
-        <li><b>Dutch</b> — the price starts high and drops every few seconds. The first team to press BUY gets the player at that price.</li>
-        <li><b>Sealed bid (first price)</b> — every team secretly submits one bid. The highest bid wins and pays what it bid.</li>
-        <li><b>Sealed bid (Vickrey / second price)</b> — secret bids, the highest wins but pays the <i>second-highest</i> bid. Encourages bidding your true value.</li>
-        <li><b>RTM (Right to Match)</b> — works with every type: a player's previous team can match the winning price and keep them.</li>
-      </ul>
+      <div class="type-cards">
+        <div class="type-card"><b>English</b><span>The IPL classic. Bids rise in steps and the timer resets after each bid. When time runs out, the highest bid wins.</span></div>
+        <div class="type-card"><b>Dutch</b><span>The price starts high and drops every few seconds. The first team to press BUY wins at that price.</span></div>
+        <div class="type-card"><b>Sealed bid</b><span>Every team submits one secret bid. The highest bid wins and pays what it bid.</span></div>
+        <div class="type-card"><b>Vickrey</b><span>Secret bids again, but the winner pays the second-highest bid, so the best move is to bid what the player is really worth to you.</span></div>
+        <div class="type-card"><b>RTM</b><span>The player's previous team can match the winning price. The winner first gets one final raise, as in the IPL 2025 rule.</span></div>
+      </div>
     </div>
   </section>
 
-  <!-- ================= ROOM ================= -->
   <section id="room" class="hidden">
     <div id="tab-auction" class="tab active">
-
-      <!-- ----- LOBBY ----- -->
-      <div id="lobby" class="hidden">
-        <div class="card invite">
-          <div>
-            <div class="muted">Invite link — share with team owners and viewers</div>
-            <div class="invite-link" id="invite-link"></div>
-          </div>
-          <button class="ghost" id="btn-copy">Copy link</button>
-        </div>
-
-        <div id="lobby-host" class="hidden">
-          <div class="grid2">
-            <div class="card">
-              <h3>Rules</h3>
-              <label>Auction name <input id="cfg-title" maxlength="60"></label>
-              <label>Default auction type <select id="cfg-type"></select></label>
-              <label>Purse per team (₹ Cr) <input id="cfg-purse" type="number" step="0.5" min="1"></label>
-              <label>Min / max squad size <span><input id="cfg-min" type="number" min="1"> <input id="cfg-max" type="number" min="1"></span></label>
-              <label>Max overseas players <input id="cfg-os" type="number" min="0"></label>
-              <label>Lowest base price (₹ L) <input id="cfg-minBase" type="number" min="5" step="5"></label>
-              <label title="Players are shuffled inside each set; set order stays the same">Shuffle players within each set <input id="cfg-shuffle" type="checkbox"></label>
-              <label>Next player after (s, 0 = manual) <input id="cfg-autoNext" type="number" min="0"></label>
-            </div>
-            <div class="card">
-              <h3>Timers &amp; auction settings</h3>
-              <label>English: bid timer (s) <input id="cfg-timer" type="number" min="5"></label>
-              <label>Sealed: time to submit (s) <input id="cfg-sealedTime" type="number" min="5"></label>
-              <label>Dutch: start at × base <input id="cfg-dutchMult" type="number" min="2"></label>
-              <label>Dutch: price drops (steps) <input id="cfg-dutchSteps" type="number" min="2"></label>
-              <label>Dutch: seconds per drop <input id="cfg-dutchTick" type="number" min="1"></label>
-              <label>Enable RTM cards <input id="cfg-rtm" type="checkbox"></label>
-              <label>RTM cards per team <input id="cfg-rtmCards" type="number" min="0"></label>
-              <label>RTM decision time (s) <input id="cfg-rtmTime" type="number" min="5"></label>
-            </div>
-          </div>
-          <div class="grid2">
-            <div class="card">
-              <h3>Teams <small class="muted">one per line: Name, Short code, Colour</small></h3>
-              <textarea id="cfg-teams" rows="11"></textarea>
-            </div>
-            <div class="card">
-              <h3>Players <small class="muted">CSV: name,role,country,base,set,prevTeam</small></h3>
-              <textarea id="cfg-players" rows="9"></textarea>
-              <div class="row">
-                <input type="file" id="csv-file" accept=".csv,text/csv">
-                <span class="muted small">base in lakhs (200 = ₹2 Cr) · country "India" = Indian, else overseas · prevTeam = team code for RTM</span>
-              </div>
-            </div>
-          </div>
-          <div class="row">
-            <button class="primary" id="btn-setup">Save setup</button>
-            <span class="muted small">Saving resets purses and retentions. Team owners keep their teams if the short code stays the same.</span>
-          </div>
-
-          <div class="card">
-            <h3>📌 Retentions <small class="muted">teams keep players before the auction</small></h3>
-            <div class="row">
-              <select id="ret-player"></select>
-              <select id="ret-team"></select>
-              <input id="ret-price" type="number" step="5" placeholder="Price ₹ L" style="width:120px">
-              <button class="ghost" id="btn-retain">Retain</button>
-            </div>
-            <div id="ret-list" class="muted small"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Teams <small class="muted" id="lobby-hint"></small></h3>
-          <div id="lobby-teams" class="claim-grid"></div>
-        </div>
-
-        <div id="lobby-start" class="row hidden">
-          <button class="primary big-btn" id="btn-start">🔨 Start auction</button>
-          <button class="ghost" id="btn-restore">Restore from backup…</button>
-          <input type="file" id="json-file" accept=".json" hidden>
-        </div>
-        <p id="lobby-wait" class="muted center hidden">Waiting for the auctioneer to start…</p>
-      </div>
-
-      <!-- ----- LIVE ----- -->
-      <div id="live" class="hidden">
-        <div class="room-grid">
-          <div class="card player-card" id="lot-card"></div>
-          <div class="card bid-panel">
-            <div id="lot-type" class="type-label"></div>
-            <div id="lot-label" class="muted"></div>
-            <div id="lot-price" class="big"></div>
-            <div id="lot-leader" class="leader"></div>
-            <div class="timer"><div id="timer-bar"></div></div>
-            <div id="timer-text" class="muted"></div>
-            <div id="lot-extra" class="small"></div>
-          </div>
-        </div>
-
-        <!-- team owner controls -->
-        <div id="my-controls" class="card my-controls hidden">
-          <div id="my-status" class="muted"></div>
-          <div id="ctl-english" class="ctl hidden">
-            <button class="primary huge" id="btn-bid"></button>
-            <div class="row center">
-              <input id="jump-amt" type="number" step="5" placeholder="Jump bid ₹ L" style="width:140px">
-              <button class="ghost" id="btn-jump">Jump bid</button>
-            </div>
-          </div>
-          <div id="ctl-dutch" class="ctl hidden"><button class="primary huge" id="btn-buy"></button></div>
-          <div id="ctl-sealed" class="ctl hidden">
-            <div class="row center">
-              <input id="sealed-amt" type="number" step="5" placeholder="Your secret bid ₹ L" style="width:180px">
-              <button class="primary" id="btn-sealed">Submit bid</button>
-              <button class="ghost" id="btn-pass">Pass</button>
-            </div>
-          </div>
-          <div id="ctl-rtm" class="ctl hidden">
-            <div id="rtm-text" class="leader"></div>
-            <div class="row center">
-              <button class="primary huge" id="btn-rtm-use">Use RTM</button>
-              <button class="danger" id="btn-rtm-decline">Decline</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- auctioneer controls -->
-        <div id="host-controls" class="card hidden">
-          <div class="row">
-            <button class="ghost" id="h-pause">Pause</button>
-            <button class="primary" id="h-close">Close &amp; decide now</button>
-            <button class="danger" id="h-unsold">Mark unsold</button>
-            <button class="ghost" id="h-undo">Undo last bid</button>
-            <button class="ghost" id="h-skip">Skip player</button>
-            <button class="primary" id="h-next">Next player ▶</button>
-            <span class="spacer"></span>
-            <label class="inline">Type <select id="h-type"></select></label>
-            <button class="ghost" id="h-restart" title="Restart this player with the selected type (clears bids)">Restart lot</button>
-          </div>
-          <div class="muted small" id="host-hint">Bid on behalf of a team (handy when everyone is in one room):</div>
-          <div id="host-bid-grid" class="bid-grid"></div>
-        </div>
-
-        <div class="grid3">
-          <div class="card"><h3>This player</h3><ul id="lot-history" class="log"></ul></div>
-          <div class="card"><h3>Coming up</h3><ol id="queue-preview" class="log"></ol></div>
-          <div class="card"><h3>Results</h3><ul id="log" class="log"></ul></div>
-        </div>
-        <div id="purse-strip" class="purse-strip"></div>
-      </div>
-
-      <!-- ----- DONE ----- -->
-      <div id="done" class="card center hidden">
-        <h2>🏁 Auction complete</h2>
-        <p class="muted">See the <b>Teams</b> and <b>Summary</b> tabs. The auctioneer can re-auction unsold players from Summary.</p>
-      </div>
-
-      <!-- ----- CHAT ----- -->
-      <div class="card chat">
+      <div id="lobby" class="hidden"></div>
+      <div id="live" class="hidden"></div>
+      <div id="done" class="hidden"></div>
+      <div id="chat-card" class="panel chat">
         <h3>Chat</h3>
-        <ul id="chat-log" class="log"></ul>
+        <ul id="chat-log" class="feed"></ul>
         <form id="form-chat" class="row">
-          <input id="chat-text" placeholder="Say something…" maxlength="200" style="flex:1">
-          <button class="ghost">Send</button>
+          <input id="chat-text" placeholder="Say something…" maxlength="200" autocomplete="off">
+          <button>Send</button>
         </form>
       </div>
     </div>
-
-    <div id="tab-teams" class="tab"><div id="teams-grid" class="teams-grid"></div></div>
-
-    <div id="tab-players" class="tab">
-      <div class="row">
-        <input id="pf-search" placeholder="Search name…">
-        <select id="pf-status"><option value="">All statuses</option><option>pending</option><option>sold</option><option>retained</option><option>unsold</option></select>
-        <select id="pf-role"><option value="">All roles</option><option>Batter</option><option>Bowler</option><option>All-rounder</option><option>Wicketkeeper</option></select>
-        <span id="pf-count" class="muted small"></span>
-      </div>
-      <div class="card table-wrap"><table id="players-table"></table></div>
-    </div>
-
-    <div id="tab-summary" class="tab">
-      <div class="row">
-        <button class="primary" id="btn-csv">Download results (CSV)</button>
-        <button class="ghost host-only" id="btn-backup">Download backup (JSON)</button>
-        <span class="spacer"></span>
-        <span class="host-only row">
-          <select id="requeue-factor"><option value="1">at same base price</option><option value="0.75">at 75% base</option><option value="0.5">at 50% base (accelerated)</option></select>
-          <button class="ghost" id="btn-requeue">Re-auction unsold players</button>
-          <button class="danger" id="btn-end">End auction</button>
-        </span>
-      </div>
-      <div class="stats-row" id="stats-row"></div>
-      <div class="grid2">
-        <div class="card"><h3>Most expensive buys</h3><ol id="top-buys"></ol></div>
-        <div class="card"><h3>Spending by team</h3><div id="spend"></div></div>
-      </div>
-      <div class="grid2">
-        <div class="card"><h3>Top buy by role</h3><div id="by-role"></div></div>
-        <div class="card"><h3>By auction type</h3><div id="by-type"></div></div>
-      </div>
-      <div class="card"><h3>Unsold players</h3><div id="unsold"></div></div>
-    </div>
+    <div id="tab-teams" class="tab"></div>
+    <div id="tab-players" class="tab"></div>
+    <div id="tab-summary" class="tab"></div>
+    <div id="tab-trades" class="tab"></div>
   </section>
 </main>
 
-<div id="toast" class="toast hidden"></div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box panel hud">
+    <button class="modal-x" data-a="closeModal" aria-label="Close">✕</button>
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
 <script src="/socket.io/socket.io.js"></script>
-<script src="app.js"></script>
+<script src="/js/core.js"></script>
+<script src="/js/lobby.js"></script>
+<script src="/js/live.js"></script>
+<script src="/js/tabs.js"></script>
+<script src="/js/trades.js"></script>
+<script src="/js/extras.js"></script>
+<script src="/js/main.js"></script>
 </body>
 </html>
