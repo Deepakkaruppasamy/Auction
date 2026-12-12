@@ -83,18 +83,26 @@ Open http://localhost:3000. To try it alone, use one normal window as the auctio
 The first row must be a header. Column names are matched loosely:
 
 ```csv
-name,role,country,base,set,prevTeam,capped,photo,Matches,Runs,SR
-Virat Kohli,Batter,India,200,Marquee,BLR,yes,,250,8000,131
-Jasprit Bumrah,Bowler,India,200,Marquee,MUM,yes,,130,10,
+name,role,country,base,set,prevTeam,capped,photo,credit,Matches,Runs,HS,SR,Wkts,Econ
+Virat Kohli,Batter,India,200,Marquee,BLR,yes,/players/virat-kohli.jpg,"Prime Minister's Office, GODL-India, via Wikimedia Commons",282,9336,113*,134.8,4,8.80
+Jasprit Bumrah,Bowler,India,200,Marquee,MUM,yes,/players/jasprit-bumrah.jpg,"Prime Minister's Office, GODL-India, via Wikimedia Commons",158,75,16*,87.2,187,7.34
 ```
 
 - `base` is in lakhs (100 L = ₹1 Cr)
 - `role` is Batter, Wicketkeeper, All-rounder or Bowler (short forms like WK and AR work too)
 - `prevTeam` is the team's short code and is used for RTM
-- `photo` is an optional https image URL
+- `photo` is optional: an image web address (`https://…`), or an image you put in `public/players/`, written as `/players/name.jpg`
+- `credit` is optional text shown under the photo, such as the photographer and licence
 - Any other columns (up to 8) appear as stats on the player card
 
 Team lines use the form `Name, CODE, #colour`.
+
+## Sample players
+
+Every new room starts with 48 real IPL players, so you can try the app straight away.
+
+- **Stats** (Matches, Runs, HS, SR, Wkts, Econ) are IPL career figures up to the end of IPL 2026. They were calculated from [Cricsheet](https://cricsheet.org) ball-by-ball data, which is shared under the ODC-By licence. Super overs are not counted.
+- **Photos** for 42 players come from Wikimedia Commons and are stored in `public/players/`, so they load fast even when everyone in the room is on the same Wi-Fi. Each player card credits the photographer and licence, and [PHOTO-CREDITS.md](PHOTO-CREDITS.md) lists every source. Heinrich Klaasen, Abhishek Sharma, Riyan Parag, Mayank Yadav, Harshit Rana and Ravi Bishnoi have no free photo yet, so they show their initials.
 
 ## Keyboard shortcuts (auctioneer)
 
@@ -135,4 +143,5 @@ lib/host.js        auctioneer actions, backups and restore
 lib/view.js        what each connected person is allowed to see
 sample.js          sample teams and players
 public/            the web app (index.html, css/, js/, icons, service worker)
+public/players/    sample player photos (credits in PHOTO-CREDITS.md)
 ```

@@ -87,6 +87,9 @@ function avatar(p, cls = '') {
   const img = p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
   return `<div class="avatar ${cls}" style="--h:${hue(p.name)}"><span>${esc(initials(p.name))}</span>${img}</div>`;
 }
+function photoCredit(p) {
+  return p.photo && p.credit ? `<div class="photo-credit">📷 ${esc(p.credit)}</div>` : '';
+}
 function playerTags(p) {
   const prev = p.prevTeam && S.teams.find((t) => t.code === p.prevTeam);
   return [

@@ -79,7 +79,7 @@ function renderLotCard(l, p) {
   patch($('lot-card'), `
     <div class="pc-top"><span class="set-chip">${esc(p.set)}</span><span class="muted small">${S.fillUp ? '🧩 Fill-up round · ' : ''}${left} more in queue</span></div>
     <div class="pc-main"><div class="avatar-ring">${avatar(p, 'xl')}</div>
-      <div class="pc-info"><div class="player-name">${esc(p.name)}</div><div class="tags">${playerTags(p)}</div>${stats ? `<div class="stats-grid">${stats}</div>` : ''}</div></div>${extra}`);
+      <div class="pc-info"><div class="player-name">${esc(p.name)}</div><div class="tags">${playerTags(p)}</div>${stats ? `<div class="stats-grid">${stats}</div>` : ''}${photoCredit(p)}</div></div>${extra}`);
 }
 
 function renderPricePanel(l, p) {

@@ -39,7 +39,7 @@ function buildLobby() {
         <div class="panel"><h3>Players <small class="muted">CSV with a header row</small></h3>
           <textarea id="cfg-players" rows="10"></textarea>
           <div class="row"><input type="file" id="csv-file" accept=".csv,text/csv"><button class="btn-sm" data-a="csvTemplate">CSV template</button></div>
-          <div class="muted small">Columns: name, role, country, base (₹ L), set, prevTeam (team code, for RTM), capped (yes/no), photo (image URL). Any other column, such as Matches, Runs, Wickets, SR or Econ, appears as a stat on the player card.</div></div>
+          <div class="muted small">Columns: name, role, country, base (₹ L), set, prevTeam (team code, for RTM), capped (yes/no), photo (image URL or a path on this site such as /players/virat-kohli.jpg), credit (photographer and licence). Any other column, such as Matches, Runs, HS, SR, Wkts or Econ, appears as a stat on the player card.</div></div>
       </div>
       <div class="row"><button class="btn-primary" data-a="saveSetup">Save setup</button><span class="muted small">Saving resets purses, retentions and bids. Owners keep their team if its short code stays the same.</span></div>
       <div class="grid2">
@@ -77,8 +77,8 @@ function fillSetup() {
   }
   $('cfg-teams').value = S.teams.map((t) => `${t.name}, ${t.code}, ${t.color}`).join('\n');
   const statKeys = [...new Set(S.players.flatMap((p) => Object.keys(p.stats || {})))];
-  $('cfg-players').value = toCSV([['name', 'role', 'country', 'base', 'set', 'prevTeam', 'capped', 'photo', ...statKeys],
-    ...S.players.filter((p) => p.status !== 'withdrawn').map((p) => [p.name, p.role, p.country, p.base, p.set, p.prevTeam, p.capped ? 'yes' : 'no', p.photo, ...statKeys.map((k) => (p.stats || {})[k] || '')])]);
+  $('cfg-players').value = toCSV([['name', 'role', 'country', 'base', 'set', 'prevTeam', 'capped', 'photo', 'credit', ...statKeys],
+    ...S.players.filter((p) => p.status !== 'withdrawn').map((p) => [p.name, p.role, p.country, p.base, p.set, p.prevTeam, p.capped ? 'yes' : 'no', p.photo, p.credit || '', ...statKeys.map((k) => (p.stats || {})[k] || '')])]);
   $('lobby')._filled = S.code;
 }
 
@@ -131,7 +131,7 @@ UI.saveSetup = async () => {
   const r = await act('setup', { cfg: readSetup(), title: $(fid('title')).value, teams: $('cfg-teams').value, players: $('cfg-players').value });
   if (r.ok) { $('lobby')._filled = null; toast('Setup saved', 'ok'); }
 };
-UI.csvTemplate = () => download('players-template.csv', 'name,role,country,base,set,prevTeam,capped,photo,Matches,Runs,Wickets,SR,Econ\nExample Batter,Batter,India,200,Marquee,MUM,yes,,,,,,\nExample Bowler,Bowler,Australia,150,Bowlers,,yes,,,,,,\n', 'text/csv');
+UI.csvTemplate = () => download('players-template.csv', 'name,role,country,base,set,prevTeam,capped,photo,credit,Matches,Runs,HS,SR,Wkts,Econ\nExample Batter,Batter,India,200,Marquee,MUM,yes,,,120,3500,101*,138.2,,\nExample Bowler,Bowler,Australia,150,Bowlers,,yes,,,80,150,22,95.0,96,7.85\n', 'text/csv');
 UI.retain = () => act('retain', { pid: +$('ret-player').value, teamId: $('ret-team').value, price: +$('ret-price').value || undefined }).then((r) => r.ok && ($('ret-price').value = ''));
 UI.setViewPass = () => act('setViewPass', { pass: $('view-pass').value }).then((r) => r.ok && ($('view-pass').value = '', toast('Saved', 'ok')));
 UI.startAuction = () => act('start').then((r) => r.ok && sfx('start'));

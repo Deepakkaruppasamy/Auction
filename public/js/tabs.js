@@ -75,7 +75,7 @@ UI.playerInfo = async (d) => {
   const rows = (r.bids || []).slice().reverse().map((b) => `<tr><td class="muted small">${clock(b.at)}</td><td>${b.team ? tname(b.team) : '—'}</td><td>${esc(b.kind)}</td><td class="num">${b.amount ? money(b.amount) : ''}</td></tr>`).join('');
   const stats = Object.entries(p.stats || {}).map(([k, v]) => `<div class="stat-box"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
   openModal(p.name, `<div class="pc-main" style="margin-bottom:12px">${avatar(p, 'xl')}<div class="pc-info"><div class="tags">${playerTags(p)}</div>${stats ? `<div class="stats-grid">${stats}</div>` : ''}
-    <p>${esc(p.set)} · <span class="status ${p.status}">${p.status}</span>${p.soldTo ? ` · ${tname(p.soldTo)} ${money(p.price)}` : ''}</p></div></div>
+    <p>${esc(p.set)} · <span class="status ${p.status}">${p.status}</span>${p.soldTo ? ` · ${tname(p.soldTo)} ${money(p.price)}` : ''}</p>${photoCredit(p)}</div></div>
     <h3>Bid history</h3><div class="table-wrap" style="max-height:300px"><table class="data"><tr><th>Time</th><th>Team</th><th>Event</th><th>Amount</th></tr>${rows || '<tr><td colspan="4" class="muted">No bids yet</td></tr>'}</table></div>`);
 };
 
@@ -89,11 +89,12 @@ function playerForm(p) {
     <label>Previous team code (for RTM) <input id="ep-prev" value="${esc(p.prevTeam || '')}" maxlength="5"></label>
     <label>Capped player <input id="ep-capped" type="checkbox" ${p.capped !== false ? 'checked' : ''}></label>
     <label>Photo URL <input id="ep-photo" value="${esc(p.photo || '')}" placeholder="https://…"></label>
+    <label>Photo credit <input id="ep-credit" value="${esc(p.credit || '')}" maxlength="160" placeholder="Photographer, licence"></label>
     <label style="align-items:flex-start">Stats <textarea id="ep-stats" rows="4" placeholder="Matches: 120&#10;Runs: 3500">${esc(Object.entries(p.stats || {}).map(([k, v]) => `${k}: ${v}`).join('\n'))}</textarea></label>`;
 }
 function readPlayerForm(b) {
   const v = (id) => b.querySelector(`#${id}`);
-  return { name: v('ep-name').value, role: v('ep-role').value, country: v('ep-country').value, base: +v('ep-base').value, set: v('ep-set').value, prevTeam: v('ep-prev').value, capped: v('ep-capped').checked, photo: v('ep-photo').value, stats: v('ep-stats').value };
+  return { name: v('ep-name').value, role: v('ep-role').value, country: v('ep-country').value, base: +v('ep-base').value, set: v('ep-set').value, prevTeam: v('ep-prev').value, capped: v('ep-capped').checked, photo: v('ep-photo').value, credit: v('ep-credit').value, stats: v('ep-stats').value };
 }
 function wireSlab(b) { b.querySelector('#ep-slab').onchange = (e) => { if (e.target.value) b.querySelector('#ep-base').value = e.target.value; }; }
 UI.editPlayer = (d) => {
