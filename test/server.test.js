@@ -139,3 +139,39 @@ test('only the auctioneer can load lists or switch teams to the computer', async
     assert.match((await h.act('pool', { preset: 'current' })).error, /before the auction starts/);
   } finally { h.close(); v.close(); }
 });
+
+test('people can claim a team after the auction has started, join it again with the PIN, and leave it', async () => {
+  const h = await hostRoom(srv.url);
+  const csv = 'name,role,base,set\nA One,Batter,30,Set A\nB One,Bowler,30,Set A';
+  const viewer = connect(srv.url); const friend = connect(srv.url);
+  try {
+    let r = await h.act('setup', { cfg: { autoNext: 0, timer: 30 }, teams: TEAMS, players: csv });
+    assert.ok(r.ok, r.error);
+    r = await h.act('start');
+    assert.ok(r.ok, r.error);
+    await h.until((s) => s.phase === 'live' && s.lot, 5000, 'first lot');
+    // A late joiner opens the link mid-auction and claims a free team.
+    assert.ok((await viewer.emit('join', { code: h.state.code })).ok);
+    r = await viewer.act('claim', { teamId: 't1', owner: 'Ravi', pin: '2468' });
+    assert.ok(r.token, r.error);
+    await viewer.until((s) => s.teamId === 't1' && s.role === 'team', 5000, 'owner view');
+    r = await viewer.act('bid');
+    assert.ok(r.ok, r.error);
+    await h.until((s) => s.lot.trail.some((b) => b.team === 't1'), 5000, 'the late owner\'s bid');
+    // The team is locked: a wrong PIN is refused, the right one makes a co-owner.
+    assert.ok((await friend.emit('join', { code: h.state.code })).ok);
+    r = await friend.act('claim', { teamId: 't1', owner: 'Sam', pin: '1111' });
+    assert.match(r.error, /Wrong PIN/);
+    r = await friend.act('claim', { teamId: 't1', owner: 'Sam', pin: '2468' });
+    assert.equal(r.token, (await viewer.act('claim', { teamId: 't1', owner: 'Ravi', pin: '2468' })).token);
+    // Leaving drops the team on this connection only; the PIN still works afterwards.
+    r = await friend.act('leave');
+    assert.ok(r.ok, r.error);
+    await friend.until((s) => s.role === 'viewer' && !s.teamId, 5000, 'viewer again');
+    await h.until((s) => !s.teams.find((t) => t.id === 't1').owners.includes('Sam'), 5000, 'owner list');
+    r = await friend.act('bid');
+    assert.match(r.error, /Join a team/);
+    assert.match((await friend.act('leave')).error, /not running a team/);
+    await viewer.until((s) => s.teamId === 't1', 5000, 'the other owner keeps the team');
+  } finally { h.close(); viewer.close(); friend.close(); }
+});

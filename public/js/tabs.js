@@ -29,7 +29,7 @@ function renderTeams() {
       <div class="muted small">${counts.map(([r, n]) => `${ROLE_SHORT[r]} ${n}`).join(' · ')}</div>
       ${issues.length ? `<div class="small warn">⚠ ${esc(issues.join(', '))}</div>` : '<div class="small good">✓ Squad requirements met</div>'}
       <table class="data squad-table">${sq.map((p) => `<tr><td><div class="p-cell">${avatar(p, 'sm')}<div>${esc(p.name)} ${isOverseas(p) ? '✈' : ''}<br><span class="muted small">${esc(p.role)}${p.via && p.via !== 'auction' ? ` · ${esc(p.via)}` : ''}</span></div></div></td><td>${money(p.price)}</td></tr>`).join('') || '<tr><td class="muted">No players yet</td></tr>'}</table>
-      <div class="row no-print"><button class="btn-sm" data-a="squadCard" data-team="${t.id}">🖼 Squad card</button>${isHost() ? `<button class="btn-sm" data-a="adjust" data-team="${t.id}">💰 Adjust purse</button>` : ''}</div>
+      <div class="row no-print"><button class="btn-sm" data-a="squadCard" data-team="${t.id}">🖼 Squad card</button>${isHost() ? `<button class="btn-sm" data-a="adjust" data-team="${t.id}">💰 Adjust purse</button>` : ''}${!isHost() && !myTeam() ? claimBtn(t, 'btn-sm') : ''}${myTeam() && myTeam().id === t.id ? '<button class="btn-sm btn-ghost" data-a="leaveTeam">Leave team</button>' : ''}</div>
     </div>`;
   }).join('')}</div>`);
 }

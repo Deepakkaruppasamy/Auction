@@ -23,9 +23,21 @@ const prefs = Object.assign({ sound: false, voice: false, theme: 'dark' }, safeJ
 function safeJSON(s, d = {}) { try { return JSON.parse(s) || d; } catch { return d; } }
 function savePrefs() { localStorage.setItem('arena-prefs', JSON.stringify(prefs)); }
 
+// Who you are in each room. Each tab keeps its own identity (sessionStorage), so one browser can have the
+// auctioneer in one tab and a team owner in another. The device also remembers it (localStorage), so a closed
+// tab or a restarted browser comes back as the same person.
 const authKey = (c) => `arena-auth-${c}`;
-const getAuth = (c) => safeJSON(localStorage.getItem(authKey(c)));
-const setAuth = (c, a) => localStorage.setItem(authKey(c), JSON.stringify({ ...getAuth(c), ...a }));
+const tabKey = (c) => `arena-tab-${c}`;
+const savedAuth = (c) => safeJSON(localStorage.getItem(authKey(c)));
+const tabAuth = (c) => { try { return JSON.parse(sessionStorage.getItem(tabKey(c)) || 'null'); } catch { return null; } };
+const setTabAuth = (c, a) => { try { sessionStorage.setItem(tabKey(c), JSON.stringify(a)); } catch { /* storage blocked */ } };
+const getAuth = (c) => tabAuth(c) || savedAuth(c);
+const setAuth = (c, a) => {
+  setTabAuth(c, { ...getAuth(c), ...a });
+  localStorage.setItem(authKey(c), JSON.stringify({ ...savedAuth(c), ...a }));
+};
+const claimLabel = (t) => (t.hasPin ? '🔒 Join with PIN' : t.bot ? 'Take over from the computer' : 'Claim team');
+const claimBtn = (t, cls = '') => `<button class="${cls} ${t.hasPin ? '' : 'btn-primary'}" data-a="claim" data-team="${t.id}">${claimLabel(t)}</button>`;
 
 const team = (id) => (S ? S.teams.find((t) => t.id === id) : null);
 const squad = (t) => S.players.filter((p) => p.soldTo === t.id);

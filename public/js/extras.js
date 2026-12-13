@@ -145,7 +145,7 @@ function offerRecovery(c) {
   });
   return true;
 }
-UI.openRoom = (d) => enterRoom(d.code);
+UI.openRoom = (d) => openRoom(d.code);
 UI.forgetBackup = (d) => {
   localStorage.removeItem(`arena-backup-${d.code}`);
   localStorage.setItem('arena-backups', JSON.stringify(safeJSON(localStorage.getItem('arena-backups'), []).filter((c) => c !== d.code)));

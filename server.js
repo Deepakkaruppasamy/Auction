@@ -192,6 +192,8 @@ io.on('connection', (socket) => {
       } else if (type === 'claim') {
         if (!allowSecret(socket.id)) throw new Error('Too many PIN attempts. Wait a minute.');
         result = PUBLIC.claim(room, sd, msg);
+      } else if (type === 'leave') {
+        result = PUBLIC.leave(room, sd);
       } else if (type === 'history') {
         return reply(ack, { ok: true, ...PUBLIC.history(room, sd, msg) });
       } else if (type === 'backup') {

@@ -56,6 +56,8 @@ You can set a default type and change it for any player during the auction.
 - A private room password for viewers
 
 **For team owners**
+- Pick a team at any time, even after the auction has started: claim a free team with a new PIN, or join a taken one (🔒) with its PIN. A late friend, or an owner whose phone has forgotten them, uses **Join a team** on the live screen or the Teams tab
+- **Leave team** to give up a team on that device; its PIN still works for co-owners
 - One big BID button, plus jump bids and auto-bid
 - A wishlist with your own maximum price and an alert when a player comes up
 - Full bid history for every player
@@ -87,7 +89,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. To try it alone, use one normal window as the auctioneer and a private window or your phone (on the same Wi-Fi, at `http://<your-computer-ip>:3000`) as a team owner, and let the computer run the other teams.
+Open http://localhost:3000. To try it alone, open the room link in a second tab. While the auctioneer view is open in another tab of the same browser, a new tab joins as a separate person, so you can claim a team there (a notice at the top lets that tab switch back to the auctioneer view). You can also use your phone (on the same Wi-Fi, at `http://<your-computer-ip>:3000`), and let the computer run the other teams.
 
 Two optional environment variables: `PORT` (default 3000) and `DATA_DIR`, the folder where rooms are saved (default `./data`).
 
@@ -104,7 +106,7 @@ The unit tests cover CSV parsing, the built-in pool and ready-made lists, player
 1. **Host an auction** creates a room. You become the auctioneer.
 2. In the lobby, set the rules and edit the team list. Pick a ready-made player list and press **Load list**, or paste or upload your own player CSV. Then press **Save setup**.
 3. Add retentions if you use them: press **✨ Suggest** for each team's likely retentions, or add them one by one.
-4. Share the invite link. Each owner picks a team and sets a PIN; co-owners join the same team with that PIN. You can also set PINs yourself and send each owner a private team link (**Private links**). Press **🤖 Computer runs every team without an owner** to fill the rest of the room.
+4. Share the invite link. Each owner picks a team and sets a PIN; co-owners join the same team with that PIN. You can also set PINs yourself and send each owner a private team link (**Private links**). Press **🤖 Computer runs every team without an owner** to fill the rest of the room. People can still join a team after you start. If you play too, open the invite link in a new tab or on your phone and claim your team there.
 5. Open the TV screen on a projector if you have one, then press **Start auction**.
 6. With hundreds of players the full queue would take hours. After set 26 the accelerated round opens by itself (change this with **Accelerated round after set**, or set it to 0 and press **📝 Accelerated round** in the auctioneer panel whenever you like). Close nominations when every team is ready.
 7. When it ends, use the Summary tab for squad ratings, squad checks, the fill-up round, exports and the trade window.

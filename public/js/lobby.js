@@ -118,11 +118,12 @@ function renderLobby() {
     patch($('pass-state'), S.private ? '<span class="good">🔒 Private: viewers need the password</span>' : '<span class="muted">🔓 Public: anyone with the link can watch</span>');
     renderPoolRow();
   }
-  patch($('lobby-hint'), isHost() ? '· owners join from the invite link with a team PIN · you can also bid for any team' : mt ? `· you run ${esc(mt.name)}` : '· pick the team you will run');
+  patch($('lobby-hint'), isHost() ? '· owners join from the invite link with a team PIN · you can also bid for any team · playing too? open the invite link in a new tab or on your phone and claim your team there' : mt ? `· you run ${esc(mt.name)}` : '· pick the team you will run');
   patch($('lobby-teams'), S.teams.map((t) => {
     let btns = '';
     if (isHost()) btns = `<div class="row"><button class="btn-sm" data-a="setPin" data-team="${t.id}">${t.hasPin ? 'Reset PIN' : 'Set PIN'}</button>${t.claimed ? `<button class="btn-sm" data-a="release" data-team="${t.id}">Release</button>` : ''}<button class="btn-sm bot-btn ${t.bot ? 'on' : ''}" data-a="toggleBot" data-team="${t.id}">${t.bot ? '🤖 Computer: on' : '🤖 Computer'}</button></div>`;
-    else if (!mt) btns = `<button class="${t.hasPin ? '' : 'btn-primary'}" data-a="claim" data-team="${t.id}">${t.hasPin ? 'Join with PIN' : t.bot ? 'Take over from the computer' : 'Claim team'}</button>`;
+    else if (!mt) btns = claimBtn(t);
+    else if (t.id === mt.id) btns = '<button class="btn-sm btn-ghost" data-a="leaveTeam" title="Stop running this team on this device">Leave team</button>';
     const kept = S.players.filter((x) => x.soldTo === t.id).length;
     const who = t.bot ? '🤖 run by the computer' : t.owners.length ? esc(t.owners.join(', ')) : 'no owner yet';
     return `<div class="claim-card ${t.bot ? 'is-bot' : ''}" style="--c:${esc(t.color)}">
@@ -250,6 +251,20 @@ UI.claim = (d, _el, presetPin) => {
     b.querySelector('#cl-go').onclick = go;
     b.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   });
+};
+
+// Pick a team at any point (also after the auction has started): free teams can be claimed, taken ones joined with their PIN.
+UI.pickTeam = () => {
+  openModal('Join a team', `<p class="muted small">Claim a free team with a new PIN, or join a taken one (🔒) with the PIN its owner or the auctioneer gives you.</p>
+    <div class="pick-teams">${S.teams.map((t) => `<div class="pick-team" style="--c:${esc(t.color)}"><span>${tdot(t)}<b>${esc(t.name)}</b> <span class="muted small">${esc(t.code)} · ${t.bot ? '🤖 computer' : t.owners.length ? esc(t.owners.join(', ')) : t.hasPin ? 'reserved (has a PIN)' : 'free'}${t.online ? ` · <span class="good">● ${t.online} online</span>` : ''}</span></span>${claimBtn(t, 'btn-sm')}</div>`).join('')}</div>`);
+};
+UI.leaveTeam = async () => {
+  const mt = myTeam();
+  if (!mt || !confirm(`Stop running ${mt.name} on this device? You can come back with the team PIN.`)) return;
+  const r = await act('leave');
+  if (!r.ok) return;
+  setAuth(S.code, { teamId: null, token: null });
+  toast(`You left ${mt.name}`, 'ok');
 };
 
 UI.setPin = async (d) => {

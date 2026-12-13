@@ -21,6 +21,7 @@ function buildLive() {
     <div class="my-form" id="my-form"></div>
     <div class="hint" id="my-hint"></div>
   </div>
+  <div class="panel join-panel hidden" id="join-panel"></div>
   <div class="panel host-panel host-only" id="host-panel">
     <div class="row host-bar">
       <button data-a="hPause" id="h-pause">⏸ Pause</button>
@@ -142,6 +143,10 @@ function renderPricePanel(l, p) {
 
 function renderMyPanel(l, p) {
   const mt = myTeam(); const box = $('my-panel');
+  // Watching without a team: offer to join one (owners whose phone forgot them come back here with their PIN).
+  const watching = !mt && !isHost() && !TV;
+  $('join-panel').classList.toggle('hidden', !watching);
+  if (watching) patch($('join-panel'), '<span>👀 You are watching.</span><button class="btn-primary" data-a="pickTeam">Join a team</button><span class="muted small">Claim a free team, or join yours with its PIN.</span>');
   if (!mt || !l || !p || TV) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden'); box.style.setProperty('--c', mt.color);
   const sq = squad(mt); const wish = S.wishlist && S.wishlist[p.id]; const why = l.block && l.block[mt.id];

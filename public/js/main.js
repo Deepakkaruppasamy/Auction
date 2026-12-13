@@ -67,6 +67,7 @@ function render() {
   if (S.phase === 'live') { renderLive(); liveEvents(P); }
   if (S.phase === 'done') renderDone();
   renderChat();
+  renderTabNote();
   ({ teams: renderTeams, players: renderPlayers, summary: renderSummary, trades: renderTrades }[tab] || (() => {}))();
   document.querySelector('#tabs [data-tab=summary]').classList.toggle('badge', !!S.nominations);
   document.querySelector('#tabs [data-tab=trades]').classList.toggle('badge', S.trades.some((t) => t.status === 'pending' && mt && t.to === mt.id));
@@ -84,7 +85,7 @@ function renderDone() {
     <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>${podium}
     ${S.nominations ? `<p>📝 Accelerated round: nominations are open (${S.nominations.teamsDone} of ${S.teams.length} teams ready).</p>` : ''}
     <div class="row center"><button class="btn-primary" data-a="goTab" data-tab="teams">See squads</button><button data-a="goTab" data-tab="summary">${S.nominations ? '📝 Nominate players' : 'Summary & exports'}</button><button data-a="goTab" data-tab="trades">Trades</button>
-    ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}</div></div>
+    ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}${!isHost() && !myTeam() && !TV ? '<button data-a="pickTeam">Join a team</button>' : ''}</div></div>
     <div class="purse-strip">${S.teams.map((t) => `<div class="purse-card" style="--c:${esc(t.color)}"><b>${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length} players</div>`).join('')}</div>`);
 }
 
@@ -127,7 +128,7 @@ $('form-join').onsubmit = (e) => {
   const c = $('join-code').value.trim();
   if (!c) return toast('Enter a room code.');
   localStorage.setItem('arena-name', $('join-name').value.trim());
-  enterRoom(c);
+  openRoom(c);
 };
 $('join-name').value = localStorage.getItem('arena-name') || '';
 $('form-chat').onsubmit = (e) => {
@@ -137,13 +138,67 @@ $('form-chat').onsubmit = (e) => {
   act('chat', { text, name: localStorage.getItem('arena-name') || '' }).then((r) => r.ok && ($('chat-text').value = ''));
 };
 
+// ---------- other tabs of this browser ----------
+// Tabs share the device's remembered identity. When the auctioneer (or a team) is already open in another tab,
+// a new tab joins as a separate person instead, so one computer can run the auction and test a team owner.
+const tabBus = 'BroadcastChannel' in window ? new BroadcastChannel('arena-tabs') : null;
+let tabNote = null; // { role, teamId } of the other tab this one stepped aside for
+if (tabBus) {
+  tabBus.addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.q === 'who' && S && S.code === m.code && (S.role === 'host' || S.teamId)) tabBus.postMessage({ a: 'here', nonce: m.nonce, role: S.role, teamId: S.teamId });
+  });
+}
+// Every other tab of this browser that is in room c as the auctioneer or a team ([{ role, teamId }]).
+function otherTabs(c) {
+  if (!tabBus) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const nonce = Math.random().toString(36).slice(2); const seen = [];
+    const on = (e) => { const m = e.data || {}; if (m.a === 'here' && m.nonce === nonce) seen.push({ role: m.role, teamId: m.teamId }); };
+    tabBus.addEventListener('message', on);
+    tabBus.postMessage({ q: 'who', code: c, nonce });
+    setTimeout(() => { tabBus.removeEventListener('message', on); resolve(seen); }, 300);
+  });
+}
+// Decide who this tab is before it joins.
+async function prepareTab(c, teamLink) {
+  if (params.get('host')) return setAuth(c, { hostKey: params.get('host') }); // the auctioneer's private link
+  const saved = savedAuth(c);
+  if (teamLink) {
+    pendingPin = teamLink;
+    // A private team link opens as that team, even in a browser that is also the auctioneer.
+    setTabAuth(c, saved.teamId === teamLink.team && saved.token ? { teamId: saved.teamId, token: saved.token, viewPass: saved.viewPass } : { viewPass: saved.viewPass });
+    return;
+  }
+  if (tabAuth(c) || TV || !(saved.hostKey || saved.token)) return; // a reload, the TV screen, or nobody remembered
+  // The remembered person joins as the auctioneer if it has the host key, otherwise as its team.
+  const me = saved.hostKey ? { role: 'host' } : { role: 'team', teamId: saved.teamId };
+  const busy = (await otherTabs(c)).some((o) => (me.role === 'host' ? o.role === 'host' : o.teamId === me.teamId));
+  if (busy) { tabNote = me; setTabAuth(c, { viewPass: saved.viewPass }); } // already open elsewhere: be someone new here
+}
+// Entering a room by its code or from the recent list goes through the same check as opening its link.
+function openRoom(c) { c = String(c).toUpperCase().trim(); prepareTab(c, null).then(() => enterRoom(c)); }
+UI.useSaved = () => {
+  const saved = savedAuth(code);
+  setTabAuth(code, saved.hostKey ? { hostKey: saved.hostKey, viewPass: saved.viewPass } : { teamId: saved.teamId, token: saved.token, viewPass: saved.viewPass });
+  tabNote = null; enterRoom(code);
+};
+UI.hideTabNote = () => { tabNote = null; $('tab-note').classList.add('hidden'); };
+function renderTabNote() {
+  const box = $('tab-note');
+  if (!tabNote || isHost() || myTeam()) { box.classList.add('hidden'); return; }
+  const t = team(tabNote.teamId);
+  const who = tabNote.role === 'host' ? 'The auctioneer view of this room' : t ? `${esc(t.name)}` : 'Your team';
+  box.classList.remove('hidden');
+  patch(box, `<span>🗂️ ${who} is open in another tab of this browser, so this tab joined as a separate person. Pick a team to try it as an owner.</span>
+    <span class="row"><button class="btn-sm" data-a="useSaved">${tabNote.role === 'host' ? 'Use the auctioneer view here' : `Use ${t ? esc(t.code) : 'my team'} here`}</button><button class="btn-sm btn-ghost" data-a="hideTabNote" title="Hide">✕</button></span>`);
+}
+
 // ---------- boot ----------
 const roomParam = params.get('room');
 if (roomParam) {
   const c = roomParam.toUpperCase();
-  if (params.get('host')) setAuth(c, { hostKey: params.get('host') });
-  if (params.get('team') && params.get('pin')) pendingPin = { team: params.get('team'), pin: params.get('pin') };
+  const teamLink = params.get('team') && params.get('pin') ? { team: params.get('team'), pin: params.get('pin') } : null;
   history.replaceState(null, '', `/?room=${c}${TV ? '&tv=1' : ''}`); // keep secrets out of the address bar
-  code = c;
-  if (socket.connected) enterRoom(c);
+  prepareTab(c, teamLink).then(() => { code = c; if (socket.connected) enterRoom(c); });
 } else showHome();
