@@ -4,10 +4,14 @@ let pendingPin = null; // from a private team link: { team, pin }
 function enterRoom(c, viewPass) {
   code = String(c).toUpperCase().trim();
   const a = getAuth(code);
-  socket.emit('join', { code, hostKey: a.hostKey, teamId: a.teamId, token: a.token, viewPass: viewPass || a.viewPass, name: localStorage.getItem('arena-name') || '' }, (res) => {
+  socket.emit('join', { code, hostKey: a.hostKey, teamId: a.teamId, token: a.token, viewPass: viewPass || a.viewPass, name: localStorage.getItem('arena-name') || '', uid: myUid }, (res) => {
     if (!res || res.error) {
       if (res && res.notFound) {
-        const c2 = code; code = null; showHome();
+        // The room is gone, most likely because the server restarted. Anyone who was in it (or is remembered in it)
+        // waits on a screen that rejoins by itself once the auctioneer recovers the auction.
+        const c2 = code;
+        if (waitingFor === c2 || (S && S.code === c2) || TV || a.hostKey || a.token) return waitForRoom(c2);
+        code = null; showHome();
         if (!offerRecovery(c2)) toast('Room not found. Check the code.');
         return;
       }
@@ -29,6 +33,8 @@ async function askPassword(c, msg) {
 }
 function showHome() {
   S = null;
+  if (waitingFor) stopWaiting();
+  loadPracticeTeams();
   history.replaceState(null, '', '/');
   document.body.classList.remove('is-host', 'is-team');
   $('home').classList.remove('hidden'); $('room').classList.add('hidden');
@@ -40,18 +46,23 @@ function showHome() {
 socket.on('connect', () => { $('chip-conn').className = 'chip chip-conn on'; if (code) enterRoom(code); });
 socket.on('disconnect', () => { $('chip-conn').className = 'chip chip-conn off'; });
 socket.on('catalog', (c) => { CAT = c; });
-// Full player objects = catalog details + live fields ([id, status, soldTo, price, via, type]) for players that are not plain pending.
+// Full player objects = catalog details + live fields ([id, status, soldTo, price, via, type, value, sale, nb]) for
+// players that are not plain pending. value = expected price when they came up, sale = sale number, nb = bids on them.
 function withPlayers(st) {
-  const ps = (CAT ? CAT.players : []).map((p) => ({ ...p, status: 'pending', soldTo: null, price: 0, via: null, type: null }));
-  for (const [id, status, soldTo, price, via, type] of st.pdyn || []) if (ps[id]) Object.assign(ps[id], { status, soldTo, price, via, type });
+  const ps = (CAT ? CAT.players : []).map((p) => ({ ...p, status: 'pending', soldTo: null, price: 0, via: null, type: null, value: 0, sale: 0, nb: 0 }));
+  for (const [id, status, soldTo, price, via, type, value, sale, nb] of st.pdyn || []) if (ps[id]) Object.assign(ps[id], { status, soldTo, price, via, type, value: value || 0, sale: sale || 0, nb: nb || 0 });
   st.players = ps;
   delete st.pdyn;
   return st;
 }
-socket.on('state', (st) => { P = S; S = withPlayers(st); recvAt = Date.now(); render(); });
+socket.on('state', (st) => {
+  if (!code || st.code !== code) return; // a late update from a room this tab has left
+  P = S; S = withPlayers(st); recvAt = Date.now(); render();
+});
 
 function render() {
   if (!S) return;
+  if (waitingFor) { stopWaiting(); toast('Back in the auction', 'ok'); }
   document.body.classList.toggle('is-host', isHost());
   document.body.classList.toggle('is-team', !!myTeam());
   $('home').classList.add('hidden'); $('room').classList.remove('hidden');
@@ -59,7 +70,7 @@ function render() {
   $('room-title').textContent = S.title; document.title = `${S.title} · Auction Arena`;
   $('chip-code').textContent = S.code;
   const mt = myTeam();
-  patch($('chip-role'), isHost() ? '🎙️ Auctioneer' : mt ? `${tdot(mt)}${esc(mt.code)}` : `👀 Viewer · ${S.viewers} online`);
+  patch($('chip-role'), isHost() ? `🎙️ Auctioneer${mt ? ` · ${tdot(mt)}${esc(mt.code)}` : ''}` : mt ? `${tdot(mt)}${esc(mt.code)}` : `👀 Viewer · ${S.viewers} online`);
   $('lobby').classList.toggle('hidden', S.phase !== 'lobby');
   $('live').classList.toggle('hidden', S.phase !== 'live');
   $('done').classList.toggle('hidden', S.phase !== 'done');
@@ -68,6 +79,8 @@ function render() {
   if (S.phase === 'done') renderDone();
   renderChat();
   renderTabNote();
+  renderRoomNote();
+  renderPredBoard();
   ({ teams: renderTeams, players: renderPlayers, summary: renderSummary, trades: renderTrades }[tab] || (() => {}))();
   document.querySelector('#tabs [data-tab=summary]').classList.toggle('badge', !!S.nominations);
   document.querySelector('#tabs [data-tab=trades]').classList.toggle('badge', S.trades.some((t) => t.status === 'pending' && mt && t.to === mt.id));
@@ -81,18 +94,23 @@ function renderDone() {
   const ranked = S.teams.filter((t) => squad(t).length).map((t) => ({ t, r: rateTeam(t) })).sort((a, b) => b.r.overall - a.r.overall);
   const podium = ranked.length ? `<div class="podium">${ranked.slice(0, 3).map(({ t, r }, i) => `<div class="podium-step p${i + 1}" style="--c:${esc(t.color)}"><span class="medal">${['🏆', '🥈', '🥉'][i]}</span><b>${esc(t.name)}</b><span class="num big">${r.overall}</span><span class="muted small">bat ${r.batting} · bowl ${r.bowling}</span></div>`).join('')}</div>
     <p class="muted small">Strongest squads by rating: best XI from player stats. <a href="#" data-a="goTab" data-tab="summary">Full table</a></p>` : '';
+  const se = S.season; const champ = se && team(se.champion);
+  const seasonLine = champ ? `<p class="champion-line">${tdot(champ)}🏆 <b>${esc(champ.name)}</b> won the simulated season <a href="#" data-a="goTab" data-tab="summary">table, playoffs and awards</a></p>` : '';
   patch($('done'), `<div class="panel hud done-hero"><h2>🏁 Auction complete</h2>
-    <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>${podium}
+    <p class="muted">${sold.length} players sold${top ? ` · top buy: <b>${esc(top.name)}</b> for ${money(top.price)} to ${tname(top.soldTo)}` : ''}</p>${podium}${seasonLine}
     ${S.nominations ? `<p>📝 Accelerated round: nominations are open (${S.nominations.teamsDone} of ${S.teams.length} teams ready).</p>` : ''}
     <div class="row center"><button class="btn-primary" data-a="goTab" data-tab="teams">See squads</button><button data-a="goTab" data-tab="summary">${S.nominations ? '📝 Nominate players' : 'Summary & exports'}</button><button data-a="goTab" data-tab="trades">Trades</button>
-    ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}${!isHost() && !myTeam() && !TV ? '<button data-a="pickTeam">Join a team</button>' : ''}</div></div>
-    <div class="purse-strip">${S.teams.map((t) => `<div class="purse-card" style="--c:${esc(t.color)}"><b>${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length} players</div>`).join('')}</div>`);
+    ${isHost() && S.queue.length ? '<button class="btn-primary" data-a="hNext">Continue auction ▶</button>' : ''}${!isHost() && !myTeam() && !TV ? '<button data-a="pickTeam">Join a team</button>' : ''}</div>
+    <div class="row center no-print">${ranked.length ? '<button data-a="storyCard">📸 Story card</button>' : ''}${isHost() && !se && seasonTeams().length > 1 ? '<button data-a="simSeason">🏟️ Simulate a season</button>' : ''}${isHost() && !S.nextRoom ? `<button data-a="nextSeason">➡️ Season ${S.seasonNo + 1} (mini auction)</button>` : ''}</div></div>
+    <div class="purse-strip">${S.teams.map((t) => `<div class="purse-card" style="--c:${esc(t.color)}"><b>${tlogo(t, 'purse-logo')}${esc(t.code)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length} players</div>`).join('')}</div>`);
 }
 
 function renderChat() {
   const el = $('chat-log'); const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 12;
-  patch(el, S.chat.map((m) => `<li><b style="color:${esc(m.color || 'var(--cyan)')}">${esc(m.who)}</b> ${esc(m.text)}</li>`).join('') || '<li class="muted">No messages yet</li>');
-  if (atBottom) el.scrollTop = el.scrollHeight;
+  const mode = chatMode;
+  patch(el, chatList());
+  if (atBottom || mode !== el._mode) el.scrollTop = el.scrollHeight;
+  el._mode = mode;
 }
 
 function switchTab(name) {
@@ -135,7 +153,7 @@ $('form-chat').onsubmit = (e) => {
   e.preventDefault();
   const text = $('chat-text').value.trim();
   if (!text) return;
-  act('chat', { text, name: localStorage.getItem('arena-name') || '' }).then((r) => r.ok && ($('chat-text').value = ''));
+  act(chatMode === 'team' ? 'huddle' : 'chat', { text, name: localStorage.getItem('arena-name') || '' }).then((r) => r.ok && ($('chat-text').value = ''));
 };
 
 // ---------- other tabs of this browser ----------

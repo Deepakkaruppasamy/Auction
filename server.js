@@ -12,6 +12,8 @@ const V = require('./lib/view');
 const { TEAM, PUBLIC } = require('./lib/actions');
 const { HOST, backup, loadBackup, catalogChanged } = require('./lib/host');
 const B = require('./lib/bots');
+const RULES = require('./lib/rules');
+const PRED = require('./lib/predict');
 const SAMPLE = require('./sample');
 const { SAMPLE_PLAYERS } = require('./lib/pool');
 
@@ -23,6 +25,9 @@ const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 5e6, perMessageDeflate: { threshold: 2048 } });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.get('/health', (_req, res) => res.send('ok'));
+// The built-in teams, for the home page's practice mode.
+const SAMPLE_TEAMS = U.parseTeams(SAMPLE.TEAMS, U.DEFAULT_CFG).map(({ code, name, color }) => ({ code, name, color }));
+app.get('/api/teams', (_req, res) => res.json(SAMPLE_TEAMS));
 // Player photos uploaded by an auctioneer (kept inside the room). The ids are random, so they work as links.
 app.get('/photos/:file', (req, res) => {
   const m = /^([a-f0-9]{16})\.(jpg|png|webp)$/.exec(req.params.file);
@@ -87,6 +92,8 @@ function createRoom(title, wantedCode) {
     viewPassHash: null, cfg, teams: U.parseTeams(SAMPLE.TEAMS, cfg), players: SAMPLE_PLAYERS.map((p) => ({ ...p })),
     queue: [], phase: 'lobby', lot: null, fillUp: false, nominations: null, trades: [], tradesOpen: false,
     bids: [], log: [], chat: [], touched: Date.now(), pool: { preset: 'all', minMatches: 0 }, accelDone: false, photos: {},
+    preds: {}, predNames: {}, huddles: {}, brk: null, breaksDone: [], saleNo: 0, season: null, nextRoom: null, seasonNo: 1,
+    carried: false, practice: false, rules: null,
   };
   catalogChanged(room);
   E.applyRtm(room);
@@ -115,10 +122,27 @@ function changed(room) {
     s.emit('state', V.forSocket(base, room, s.data));
   }
 }
-function ctxFor(room) {
+function ctxFor(room, ip) {
   return {
-    demote(teamId) { // teamId null = every team owner
-      for (const s of socketsIn(room)) if (s.data.role === 'team' && (teamId === null || s.data.teamId === teamId)) Object.assign(s.data, { role: 'viewer', teamId: null });
+    demote(teamId) { // teamId null = every team owner. The auctioneer stays the auctioneer and only stops playing the team.
+      for (const s of socketsIn(room)) {
+        if (!s.data.teamId || (teamId !== null && s.data.teamId !== teamId)) continue;
+        Object.assign(s.data, { role: s.data.role === 'host' ? 'host' : 'viewer', teamId: null });
+      }
+    },
+    // After a new team list: owners whose team is gone (its id now has another short code, or none) become viewers.
+    dropGone(codes) {
+      for (const s of socketsIn(room)) {
+        const t = s.data.teamId && E.team(room, s.data.teamId);
+        if (s.data.teamId && (!t || t.code !== codes.get(s.data.teamId))) Object.assign(s.data, { role: s.data.role === 'host' ? 'host' : 'viewer', teamId: null });
+      }
+    },
+    newRoom(title) { // for the next season
+      if (!allowCreate(ip)) U.fail('Too many rooms created from your network. Try again later.');
+      if (rooms.size >= MAX_ROOMS) U.fail('The server is full right now. Try again later.');
+      const r = createRoom(title);
+      dirty.add(r.code);
+      return r;
     },
   };
 }
@@ -136,6 +160,8 @@ const allowCreate = U.limiter(12, 60 * 60e3);   // rooms per IP per hour
 const allowAct = U.limiter(30, 3e3);            // actions per socket
 const allowChat = U.limiter(6, 10e3);           // chat messages per socket
 const allowSecret = U.limiter(8, 60e3);         // PIN / password attempts per socket
+const allowReact = U.limiter(8, 4e3);           // emoji reactions per socket
+const REACTIONS = ['🔥', '👏', '😮', '😂', '💸', '🎉', '😱', '👀'];
 
 // ---------------------------------------------------------------- sockets
 io.on('connection', (socket) => {
@@ -158,21 +184,41 @@ io.on('connection', (socket) => {
     } catch (e) { reply(ack, { error: e.message }); }
   });
 
+  // Practice: a quick game where you run one team (and the auction) and the computer runs the others.
+  socket.on('practice', (msg = {}, ack) => {
+    if (!allowCreate(ip)) return reply(ack, { error: 'Too many rooms created from your network. Try again later.' });
+    if (rooms.size >= MAX_ROOMS) return reply(ack, { error: 'The server is full right now. Try again later.' });
+    try {
+      const room = createRoom('Practice auction');
+      RULES.apply(room, 'quick');
+      catalogChanged(room);
+      const me = room.teams.find((t) => t.code === U.str(msg.team, 5).toUpperCase()) || room.teams[0];
+      const name = U.str(msg.name, 30) || 'You';
+      Object.assign(me, { token: U.token(), owners: [name] });
+      for (const t of room.teams) if (t !== me) t.bot = true;
+      room.practice = true;
+      E.log(room, `🎮 Practice: ${name} runs ${me.name}, the computer runs the other teams`);
+      HOST.start(room);
+      dirty.add(room.code);
+      reply(ack, { code: room.code, hostKey: room.hostKey, teamId: me.id, token: me.token });
+    } catch (e) { reply(ack, { error: e.message }); }
+  });
+
   socket.on('join', (msg = {}, ack) => {
     const room = rooms.get(U.str(msg.code, 5).toUpperCase());
     if (!room) return reply(ack, { error: 'Room not found.', notFound: true });
     let role = 'viewer'; let teamId = null;
     if (msg.hostKey && msg.hostKey === room.hostKey) role = 'host';
-    else if (msg.teamId && msg.token) {
+    if (msg.teamId && msg.token) { // a team owner, or the auctioneer playing a team too
       const t = E.team(room, msg.teamId);
-      if (t && t.token && t.token === msg.token) { role = 'team'; teamId = t.id; }
+      if (t && t.token && t.token === msg.token) { teamId = t.id; if (role !== 'host') role = 'team'; }
     }
     if (role === 'viewer' && room.viewPassHash) {
       if (!msg.viewPass) return reply(ack, { error: 'This room is private. Enter the room password.', needPass: true });
       if (!allowSecret(socket.id) || !U.checkSecret(msg.viewPass, room.viewPassHash)) return reply(ack, { error: 'Wrong room password.', needPass: true });
     }
     if (socket.data.code && socket.data.code !== room.code) socket.leave(socket.data.code);
-    socket.data = { role, code: room.code, teamId, name: U.str(msg.name, 30) };
+    socket.data = { role, code: room.code, teamId, name: U.str(msg.name, 30), uid: PRED.UID.test(msg.uid || '') ? msg.uid : null };
     socket.join(room.code);
     reply(ack, { ok: true, role, teamId });
     changed(room);
@@ -194,6 +240,11 @@ io.on('connection', (socket) => {
         result = PUBLIC.claim(room, sd, msg);
       } else if (type === 'leave') {
         result = PUBLIC.leave(room, sd);
+      } else if (type === 'huddle') {
+        if (!allowChat(socket.id)) throw new Error('You are sending messages too fast.');
+        result = PUBLIC.huddle(room, sd, msg);
+      } else if (type === 'predict') {
+        result = PUBLIC.predict(room, sd, msg);
       } else if (type === 'history') {
         return reply(ack, { ok: true, ...PUBLIC.history(room, sd, msg) });
       } else if (type === 'backup') {
@@ -201,12 +252,14 @@ io.on('connection', (socket) => {
         return reply(ack, { ok: true, data: backup(room, !!msg.full, msg.photos === 'small' ? 'small' : msg.photos !== false) });
       } else if (TEAM[type]) {
         if (sd.role !== 'host' && sd.role !== 'team') throw new Error('Join a team to do that.');
-        const t = E.team(room, sd.role === 'host' ? msg.teamId : sd.teamId);
+        const t = E.team(room, sd.role === 'host' ? msg.teamId || sd.teamId : sd.teamId); // the auctioneer acts for any team, or plays their own
         if (!t) throw new Error('Pick a team.');
         TEAM[type](room, t, msg);
       } else if (HOST[type]) {
         if (sd.role !== 'host') throw new Error('Only the auctioneer can do that.');
-        result = HOST[type](room, msg, ctxFor(room)) || {};
+        const ctx = ctxFor(room, ip); const codes = new Map(room.teams.map((t) => [t.id, t.code]));
+        result = HOST[type](room, msg, ctx) || {};
+        ctx.dropGone(codes);
       } else throw new Error('Unknown action.');
       changed(room);
       reply(ack, { ok: true, ...result });
@@ -214,6 +267,14 @@ io.on('connection', (socket) => {
       if (!(e instanceof Error) || /TypeError|ReferenceError/.test(e.name)) console.error(e);
       reply(ack, { error: e.message || 'Something went wrong.' });
     }
+  });
+
+  // Emoji reactions float up on every screen in the room (not stored).
+  socket.on('react', (msg = {}) => {
+    const room = roomOf();
+    if (!room || !REACTIONS.includes(msg.e) || !allowReact(socket.id)) return;
+    const t = socket.data.teamId ? E.team(room, socket.data.teamId) : null;
+    io.to(room.code).emit('reaction', { e: msg.e, c: t ? t.color : null });
   });
 
   socket.on('disconnect', () => { const room = roomOf(); if (room) changed(room); });

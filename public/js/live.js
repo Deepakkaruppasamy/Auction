@@ -5,6 +5,7 @@ let lastSpoken = '';
 
 function buildLive() {
   $('live').innerHTML = `
+  <div class="panel hud break-banner hidden" id="break-banner" role="status"></div>
   <div class="stage">
     <div class="panel hud player-card" id="lot-card"></div>
     <div class="panel hud bid-panel">
@@ -12,9 +13,11 @@ function buildLive() {
       <div class="ring-wrap"><svg class="ring" viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="54"/><circle class="ring-halo" id="ring-halo" cx="60" cy="60" r="54"/><circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="54"/></svg>
         <div class="ring-center"><div class="label" id="lot-label"></div><div class="price" id="lot-price">—</div><div class="ring-time" id="timer-text"></div></div></div>
       <div class="leader" id="lot-leader"></div>
+      <div class="value-meter" id="lot-value"></div>
       <div id="lot-extra"></div>
     </div>
   </div>
+  ${TV ? '' : reactBar()}
   <div class="panel my-panel hidden" id="my-panel">
     <div class="my-status" id="my-status"></div>
     <div class="my-main" id="my-main"></div>
@@ -43,6 +46,7 @@ function buildLive() {
     <div class="panel"><h3>Bids on this player</h3><ul class="feed" id="lot-history"></ul></div>
     <div class="panel"><h3>Up next</h3><ol class="feed" id="queue-preview"></ol></div>
     <div class="panel"><h3>Live feed</h3><ul class="feed" id="log"></ul></div>
+    <div class="panel"><h3>🔮 Predictions</h3><div id="pred-board"></div></div>
   </div>
   <div class="purse-strip" id="purse-strip"></div>`;
   $('h-type').onchange = () => act('setType', { auctionType: $('h-type').value });
@@ -52,13 +56,15 @@ function buildLive() {
 function renderLive() {
   if (!$('live')._built) buildLive();
   const l = S.lot; const p = lotPlayer();
+  renderBreak();
   renderLotCard(l, p);
   renderPricePanel(l, p);
+  renderValue(l, p);
   renderMyPanel(l, p);
   if (isHost()) renderHostPanel(l);
   renderFeeds(l);
   const top = l && l.stage === 'bidding' ? topBid(l) : null;
-  patch($('purse-strip'), S.teams.map((t) => `<div class="purse-card ${top && top.team === t.id ? 'lead' : ''}" style="--c:${esc(t.color)}"><b>${esc(t.code)}${botTag(t)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length}/${S.cfg.max} · max ${money(t.maxBid)}${S.cfg.rtm ? ` · RTM ${t.rtmLeft}` : ''}</div>`).join(''));
+  patch($('purse-strip'), S.teams.map((t) => `<div class="purse-card ${top && top.team === t.id ? 'lead' : ''}" style="--c:${esc(t.color)}"><b>${tlogo(t, 'purse-logo')}${esc(t.code)}${botTag(t)}</b><span class="amt">${money(t.purse)}</span><br>${squad(t).length}/${S.cfg.max} · max ${money(t.maxBid)}${S.cfg.rtm ? ` · RTM ${t.rtmLeft}` : ''}</div>`).join(''));
   tickTimer();
 }
 
@@ -68,7 +74,7 @@ function renderLotCard(l, p) {
   if (l.stage === 'result') {
     const r = l.result;
     extra = r.sold
-      ? `<div class="stamp sold">SOLD · ${money(r.price)}</div><div class="result-team">${tdot(team(r.team))}<b>${esc(team(r.team).name)}</b>${r.via === 'rtm' ? ' <span class="tag rtm">via RTM</span>' : ''}</div>`
+      ? `<div class="stamp sold">SOLD · ${money(r.price)}</div><div class="result-team">${tdot(team(r.team))}<b>${esc(team(r.team).name)}</b>${r.via === 'rtm' ? ' <span class="tag rtm">via RTM</span>' : ''} ${verdictTag(verdict(r.price, l.value))}</div>`
       : '<div class="stamp unsold">UNSOLD</div>';
   } else if (l.stage === 'rtm') {
     const r = l.rtm;
@@ -195,7 +201,9 @@ function renderHostPanel(l) {
   $('h-pause').disabled = !l; $('h-close').disabled = !l || l.stage === 'result'; $('h-unsold').disabled = !bidding;
   $('h-undo').disabled = !(bidding && l.type === 'english' && l.trail.length); $('h-skip').disabled = !bidding; $('h-restart').disabled = !bidding;
   $('h-undosale').classList.toggle('hidden', !(l && l.stage === 'result'));
-  $('h-next').disabled = !idle || !S.queue.length || !!S.nominations;
+  // Next player; during a strategic break it ends the break, and with an empty queue it finishes the auction.
+  $('h-next').textContent = S.brk ? '▶ End break' : !S.queue.length && idle ? 'Finish auction 🏁' : 'Next player ▶';
+  $('h-next').disabled = !idle || !!S.nominations;
   $('h-nom').disabled = !idle || !!S.nominations;
   let hint = ''; let grid = '';
   if (l && !l.paused && l.stage === 'bidding') {
@@ -216,7 +224,9 @@ function renderHostPanel(l) {
   } else if (idle && S.nominations) {
     hint = `📝 Accelerated round${S.accel.done || !S.accel.after ? '' : ' (opened automatically)'}: ${S.nominations.teamsDone} of ${S.teams.length} teams ready, ${Object.keys(S.nominations.counts).length} players nominated so far. Close it when everyone is ready.`;
     grid = '<button class="btn-primary" data-a="nomClose">Close nominations & start</button><button data-a="goTab" data-tab="summary">See nominations</button><button data-a="nomCancel">Cancel round</button>';
-  } else if (idle) hint = S.queue.length ? `Press Next player (N) when ready. ${S.queue.length} left in the queue; an accelerated round lets teams choose who comes up.` : 'The queue is empty. See Summary to re-auction unsold players.';
+  } else if (idle && S.brk) hint = `☕ Strategic break: the next player comes up by itself when it ends, or press End break.`;
+  else if (idle) hint = S.queue.length ? `Press Next player (N) when ready. ${S.queue.length} left in the queue; an accelerated round lets teams choose who comes up.` : 'The queue is empty. Re-auction unsold players from Summary, or press Finish auction.';
+  if (S.practice && l && !l.paused && l.stage === 'bidding') { hint = '🎮 Practice: bid for your own team with the buttons above; the computer bids for the others.'; grid = ''; }
   const a = S.accel;
   if (a.after && !a.done && !S.fillUp && !S.nominations && a.sets > a.after) hint += ` <span class="muted">· Accelerated round opens by itself after set ${a.after} (now set ${a.nextSet} of ${a.sets})</span>`;
   patch($('host-hint'), hint);
@@ -236,7 +246,8 @@ function renderFeeds(l) {
   const upcoming = S.queue.filter((id) => !l || l.stage === 'result' || id !== l.pid).slice(0, 10);
   patch($('queue-preview'), upcoming.map((id) => {
     const q = S.players[id];
-    return `<li>${esc(q.name)} <span class="muted small">${ROLE_SHORT[q.role]} · ${money(q.base)}</span>${S.wishlist && S.wishlist[id] ? ' <span class="tag wish">★</span>' : ''}${isHost() ? ` <a href="#" data-a="pickNext" data-pid="${id}" class="small">next</a>` : ''}</li>`;
+    const pred = S.predict && S.predict.open.includes(id) ? ` ${predictBtn(id)}` : '';
+    return `<li>${esc(q.name)} <span class="muted small">${ROLE_SHORT[q.role]} · ${money(q.base)}</span>${S.wishlist && S.wishlist[id] ? ' <span class="tag wish">★</span>' : ''}${isHost() && !S.practice ? ` <a href="#" data-a="pickNext" data-pid="${id}" class="small">next</a>` : ''}${pred}</li>`;
   }).join('') || '<li class="muted">Queue empty</li>');
   patch($('log'), S.log.slice(0, 50).map((e) => `<li>${esc(e.text)} <span class="muted small">${clock(e.at)}</span></li>`).join(''));
 }
@@ -253,6 +264,8 @@ function tickTimer() {
   if (l.paused && l.timeout) {
     const tl = Math.max(0, l.timeout.left - (Date.now() - recvAt));
     pct = tl / (S.cfg.timeoutSecs * 1000); txt = `timeout ${Math.ceil(tl / 1000)}s`;
+  } else if (S.brk) {
+    pct = Math.min(1, breakLeft() / (S.cfg.breakMins * 60000)); txt = 'strategic break';
   } else if (left == null) txt = l.stage === 'result' ? (isHost() ? 'press next' : 'next player soon') : '';
   else {
     pct = l.total ? Math.min(1, left / l.total) : 0;

@@ -46,8 +46,10 @@ UI.squadCard = async (d) => {
   for (let y = 0; y <= H; y += 54) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
   const glow = g.createRadialGradient(W * 0.85, 140, 10, W * 0.85, 140, 560); glow.addColorStop(0, rgba(t.color, 0.5)); glow.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  const logo = await loadImg(t.logo);
+  if (logo) { const k = Math.min(130 / logo.width, 130 / logo.height); g.drawImage(logo, W - 60 - logo.width * k, 62, logo.width * k, logo.height * k); }
   g.shadowColor = t.color; g.shadowBlur = 30; g.fillStyle = t.color; g.fillRect(60, 70, 12, 120);
-  g.fillStyle = '#ffffff'; fitText(g, t.name.toUpperCase(), '900 {s}px Orbitron, sans-serif', 66, W - 160); g.fillText(t.name.toUpperCase(), 100, 135);
+  g.fillStyle = '#ffffff'; fitText(g, t.name.toUpperCase(), '900 {s}px Orbitron, sans-serif', 66, W - (logo ? 310 : 160)); g.fillText(t.name.toUpperCase(), 100, 135);
   g.shadowBlur = 0; g.font = '600 30px "Exo 2", sans-serif'; g.fillStyle = '#8fa0d0'; g.fillText(`${S.title} · squad`, 100, 182);
   const rt = rateTeam(t);
   const stats = [['PLAYERS', `${sq.length}/${S.cfg.max}`], ['SPENT', money(Math.max(0, S.cfg.purse - t.purse))], ['PURSE LEFT', money(t.purse)], ['RATING', sq.length ? `${rt.overall}/100` : '—']];
@@ -174,10 +176,9 @@ applyPrefs();
 if (TV) {
   document.body.classList.add('tv');
   const b = document.createElement('button');
-  b.className = 'btn-primary'; b.textContent = '🔊 Tap to enable sound & voice';
-  Object.assign(b.style, { position: 'fixed', top: '8px', left: '50%', transform: 'translateX(-50%)', zIndex: 50 });
+  b.className = 'btn-primary btn-sm tv-sound'; b.textContent = '🔊 Tap to enable sound & voice';
   b.onclick = () => { prefs.sound = true; prefs.voice = true; savePrefs(); applyPrefs(); sfx('start'); speak('Auction Arena ready', true); b.remove(); };
-  document.body.appendChild(b);
+  document.querySelector('.topbar').appendChild(b); // in the top bar, so it never covers the auction
 }
 
 // ---------- installable app (PWA) ----------

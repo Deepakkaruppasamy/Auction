@@ -46,7 +46,9 @@ const myTeam = () => (S && S.teamId ? team(S.teamId) : null);
 const lotPlayer = () => (S && S.lot ? S.players[S.lot.pid] : null);
 const topBid = (lot) => (lot && lot.trail.length ? lot.trail[lot.trail.length - 1] : null);
 const tname = (id) => { const t = team(id); return t ? `<span class="tname" style="--c:${esc(t.color)}">${esc(t.code)}</span>` : '—'; };
-const tdot = (t) => `<i class="tdot" style="--c:${esc(t.color)}"></i>`;
+// A team's logo when it has one (uploaded in the lobby), otherwise a dot in its colour.
+const tlogo = (t, cls = '') => (t && t.logo ? `<img class="tlogo ${cls}" src="${esc(t.logo)}" alt="" loading="lazy">` : '');
+const tdot = (t) => (t && t.logo ? tlogo(t) : `<i class="tdot" style="--c:${esc(t ? t.color : '#888')}"></i>`);
 const inviteUrl = () => `${location.origin}/?room=${S.code}`;
 
 function toast(msg, kind = 'err') {

@@ -9,7 +9,8 @@ const SETUP = [
     ['dutchMult', 'Dutch: start at × base', 'num'], ['dutchSteps', 'Dutch: number of drops', 'num'], ['dutchTick', 'Dutch: seconds per drop', 'num'],
     ['autoNext', 'Next player after (s, 0 = manual)', 'num'], ['shuffle', 'Shuffle players inside each set', 'bool'], ['autoBid', 'Allow auto-bid (English)', 'bool'],
     ['timeouts', 'Timeouts per team', 'num'], ['timeoutSecs', 'Timeout length (s)', 'num'],
-    ['accelAfter', 'Accelerated round after set (0 = off)', 'num'], ['accelPicks', 'Accelerated round: picks per team', 'num']]],
+    ['accelAfter', 'Accelerated round after set (0 = off)', 'num'], ['accelPicks', 'Accelerated round: picks per team', 'num'],
+    ['breakAfter', 'Strategic breaks after sets (e.g. 4, 8)', 'text'], ['breakMins', 'Strategic break length (min)', 'num']]],
   ['RTM & retentions', [
     ['rtm', 'Enable RTM cards', 'bool'], ['rtmCards', 'RTM cards per team (max)', 'num'], ['rtmTime', 'RTM decision time (s)', 'num'],
     ['rtmRaise', 'Winner gets a final raise (IPL 2025)', 'bool'], ['linkRetainRtm', 'Each retention uses up an RTM card', 'bool'],
@@ -34,6 +35,7 @@ function buildLobby() {
       <div class="row no-print"><button data-a="copyInvite">Copy link</button><button data-a="openTV">📺 TV screen</button><button class="host-only" data-a="privateLinks">🔐 Private links</button></div>
     </div>
     <div id="lobby-host" class="host-only">
+      <div class="panel"><h3>📋 Rule presets <small class="muted">one click sets every rule below; you can still change any of them</small></h3><div id="preset-cards" class="type-cards preset-cards"></div></div>
       <div class="panel"><h3>Rules</h3><div class="setup-grid">${groups}</div></div>
       <div class="grid2">
         <div class="panel"><h3>Teams <small class="muted">one per line: Name, Short code, Colour</small></h3><textarea id="cfg-teams" rows="10"></textarea></div>
@@ -117,16 +119,20 @@ function renderLobby() {
     patch($('ret-list'), ret.map((x) => `<span class="tag">${tname(x.soldTo)} ${esc(x.name)} · ${money(x.price)} <a href="#" data-a="revert" data-pid="${x.id}" title="Undo">✕</a></span>`).join('') || '<span class="muted small">No retentions yet.</span>');
     patch($('pass-state'), S.private ? '<span class="good">🔒 Private: viewers need the password</span>' : '<span class="muted">🔓 Public: anyone with the link can watch</span>');
     renderPoolRow();
+    renderPresets();
   }
-  patch($('lobby-hint'), isHost() ? '· owners join from the invite link with a team PIN · you can also bid for any team · playing too? open the invite link in a new tab or on your phone and claim your team there' : mt ? `· you run ${esc(mt.name)}` : '· pick the team you will run');
+  patch($('lobby-hint'), isHost() ? `· owners join from the invite link with a team PIN · you can also bid for any team${mt ? ` · you also play ${esc(mt.name)}` : ' · playing too? press 🎮 Play on your team'}` : mt ? `· you run ${esc(mt.name)}` : '· pick the team you will run');
   patch($('lobby-teams'), S.teams.map((t) => {
     let btns = '';
-    if (isHost()) btns = `<div class="row"><button class="btn-sm" data-a="setPin" data-team="${t.id}">${t.hasPin ? 'Reset PIN' : 'Set PIN'}</button>${t.claimed ? `<button class="btn-sm" data-a="release" data-team="${t.id}">Release</button>` : ''}<button class="btn-sm bot-btn ${t.bot ? 'on' : ''}" data-a="toggleBot" data-team="${t.id}">${t.bot ? '🤖 Computer: on' : '🤖 Computer'}</button></div>`;
-    else if (!mt) btns = claimBtn(t);
-    else if (t.id === mt.id) btns = '<button class="btn-sm btn-ghost" data-a="leaveTeam" title="Stop running this team on this device">Leave team</button>';
+    if (isHost()) {
+      const play = mt ? (t.id === mt.id ? '<button class="btn-sm btn-ghost" data-a="leaveTeam" title="Stop playing this team; you stay the auctioneer">Stop playing</button>' : '')
+        : `<button class="btn-sm" data-a="claim" data-team="${t.id}" title="Play this team yourself as well as running the auction">🎮 Play</button>`;
+      btns = `<div class="row"><button class="btn-sm" data-a="setPin" data-team="${t.id}">${t.hasPin ? 'Reset PIN' : 'Set PIN'}</button>${t.claimed ? `<button class="btn-sm" data-a="release" data-team="${t.id}">Release</button>` : ''}<button class="btn-sm bot-btn ${t.bot ? 'on' : ''}" data-a="toggleBot" data-team="${t.id}">${t.bot ? '🤖 Computer: on' : '🤖 Computer'}</button>${play}${logoBtn(t)}</div>`;
+    } else if (!mt) btns = claimBtn(t);
+    else if (t.id === mt.id) btns = `<div class="row"><button class="btn-sm btn-ghost" data-a="leaveTeam" title="Stop running this team on this device">Leave team</button>${logoBtn(t)}</div>`;
     const kept = S.players.filter((x) => x.soldTo === t.id).length;
     const who = t.bot ? '🤖 run by the computer' : t.owners.length ? esc(t.owners.join(', ')) : 'no owner yet';
-    return `<div class="claim-card ${t.bot ? 'is-bot' : ''}" style="--c:${esc(t.color)}">
+    return `<div class="claim-card ${t.bot ? 'is-bot' : ''} ${t.logo ? 'has-logo' : ''}" style="--c:${esc(t.color)}">${tlogo(t, 'card-logo')}
       <b>${esc(t.name)} <span class="muted">${esc(t.code)}</span></b>
       <span class="small">${t.online ? `<span class="good">● ${t.online} online</span>` : '<span class="muted">○ offline</span>'} · ${who}${t.id === S.teamId ? ' <b class="good">(you)</b>' : ''}</span>
       <span class="small muted">${money(t.purse)} · ${kept} retained${t.hasPin ? ' · 🔑 PIN set' : ''}</span>${btns}</div>`;

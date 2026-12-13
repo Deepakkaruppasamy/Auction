@@ -1,6 +1,6 @@
 # Auction Arena
 
-A real-time, IPL-style cricket player auction. Run it from a laptop or TV, and team owners bid from their phones. It needs no database and no accounts: open a room, share the link and start bidding. Teams nobody owns can be run by the computer, so a few friends can hold a full 10-team auction.
+A real-time, IPL-style cricket player auction. Run it from a laptop or TV, and team owners bid from their phones. It needs no database and no accounts: open a room, share the link and start bidding. Teams nobody owns can be run by the computer, so a few friends can hold a full 10-team auction. On your own, press **Practice** on the home page: you run one team, the computer runs the other nine, and a game takes about 30 minutes.
 
 Every new room comes loaded with **all 809 players who have played in the IPL, from the first season in 2008 to IPL 2026**, each with their career stats, recent form, role, nationality, previous team, base price and auction set. One click swaps in a ready-made list such as the current era or the all-time top 250.
 
@@ -17,6 +17,17 @@ Built with Node.js, Express and Socket.IO. The front end is plain HTML, CSS and 
 
 You can set a default type and change it for any player during the auction.
 
+## Rule presets
+
+At the top of the lobby, one click sets every rule for a known format. You can still change anything afterwards.
+
+| Preset | Rules |
+| --- | --- |
+| **IPL 2025 mega auction** | ₹120 Cr purse, 18–25 players, 8 overseas. Up to 6 retentions (₹18, 14, 11, 18 and 14 Cr; uncapped ₹4 Cr) and an RTM card for each one not used, with the winner's final raise. Accelerated round after set 26 |
+| **IPL mini auction** | Teams keep most of their squad: retain as many players as you like at the price you type, then auction the rest. ₹120 Cr purse, 18–25 players, 8 overseas, no RTM. Accelerated round after set 10 |
+| **WPL auction** | 5 teams, ₹15 Cr purse, 15–18 players, 6 overseas, base prices ₹10–50 L. Up to 5 retentions (₹3.5 Cr, 2.5 Cr, 1.75 Cr, 1 Cr and 50 L; uncapped ₹50 L) and an RTM card for each one not used. Load your own WPL player list as a CSV; the current list is re-priced to these base prices |
+| **Quick 30-minute game** | The best 14 current players per team, 11–14 players a team, ₹60 Cr purse, 5 overseas, bigger bid steps, 7-second bidding and the next player 2 seconds after a sale. No retentions or RTM |
+
 ## Features
 
 **IPL rules**
@@ -28,6 +39,26 @@ You can set a default type and change it for any player during the auction.
 - **Accelerated round**: each team picks (from a searchable list) which of the players still waiting or unsold are auctioned next, and the rest become unsold. As in the IPL, it opens **automatically after set 26** (about 180 players into the auction); the auctioneer can also open it at any point between players, or turn the automatic round off
 - **Fill-up round**: once the main auction ends, teams still below the minimum squad can buy unsold players (prices can be cut)
 - Re-auction unsold players at full, 75% or 50% of base
+- **Strategic breaks** after the sets you choose (for example after sets 4 and 8), 3 minutes each by default. Every screen shows a countdown, and the auctioneer can end a break early or add a minute
+
+**Play on your own**
+- **🎮 Practice mode**: one click on the home page. Pick a team: you run it and the auction, and the computer runs the other nine teams. It uses the quick rules (140 current players, squads of 11–14, a 7-second timer), so a game takes about 30 minutes. **New practice** starts again with the same team
+- **The auctioneer can play too**: press **🎮 Play** on a team card in the lobby to run that team from the auctioneer's screen. **Stop playing** hands it back
+
+**Seasons**
+- **🏟️ Season simulator** (Summary tab, once the auction is over): a league from each squad's best-XI batting and bowling ratings (everyone plays everyone, twice with 6 teams or fewer), then IPL playoffs (Qualifier 1, Eliminator, Qualifier 2 and the Final). It shows the champion, the points table with net run rate, every scorecard, the Orange Cap, the Purple Cap and the most valuable player. A team needs at least 11 players to take part. Everyone in the room sees the same season, and **Simulate again** plays a new one
+- **➡️ Next season (a mini auction)**: when the auction is over, the auctioneer opens the next season in a new room and sets the purse. Every squad carries over as retained players at the price paid, and each team's purse is the new purse minus that. Owners (or the auctioneer) release players in the lobby to get their money back, then the rest are auctioned. Everyone moves to the new room with one tap on the banner, and team PINs, team links and the auctioneer link keep working
+
+**Value and results**
+- **Value meter**: while a player is up, every screen shows an expected price and whether the bid is a **steal** (under 80% of it), **fair** or an **overpay** (over 120%). The expected price is the money teams still need to spend per open squad place, scaled by the player's rating. It is never below the base price or above the most any team can bid
+- The Summary tab lists the biggest steals, overpays and bidding wars and the team that got the best value for money. The results CSV includes each player's expected price and number of bids
+- **Charts** in the Summary tab: each team's purse after every sale (pick a team to highlight it), spending by role for each team, and the average price in each set. Hover over or tab onto a chart for exact figures, or switch it to a table
+- **📸 Story card**: a 1080 × 1350 image of the auction to share: the champion (or the strongest squad), the top buys, the steals, the biggest bidding war and the best XI. Phones open the share sheet; computers download it
+
+**For everyone in the room**
+- **🔮 Prediction game**: anyone, viewers included, can guess who buys each of the next three players and for how much. Guesses lock when the player comes up. A guess scores 3 points for the right team (or for calling unsold), plus 3, 2 or 1 more for a price within 10%, 25% or 50%. The live screen has a leaderboard, the TV shows the top five with the room link, and the Summary tab keeps the final table
+- **Emoji reactions** (🔥 👏 😮 😂 💸 🎉 😱 👀) float up on every screen, including the TV
+- **Team huddle**: a private chat tab that only the team's own owners can see (and the auctioneer, while playing that team). Huddle messages are not included in backups
 
 **Computer teams**
 - The auctioneer can hand any team without an owner, or all of them, to the computer
@@ -63,6 +94,7 @@ You can set a default type and change it for any player during the auction.
 - Full bid history for every player
 - A squad check (missing roles, overseas count, squad size) and your squad's rating
 - A shareable squad card image
+- **Team logos**: upload your team's logo in the lobby (the auctioneer can do it for any team). It is resized to 128 px and appears on the team cards, the purse cards, the TV purse strip, the squad card and the story card
 
 **Screens and effects**
 - TV / projector mode (`?tv=1`) with a large timer ring and a purse strip for every team
@@ -74,7 +106,8 @@ You can set a default type and change it for any player during the auction.
 **Data and safety**
 - No database: rooms live in server memory, and each room that changed is saved to `data/rooms/<CODE>.json` every few seconds
 - Built for big player lists: the full player list is sent once (and again only if it changes), live updates carry only what changed, and messages are compressed
-- **Auto-backup in the host's browser**: if the server restarts, the host opens the room link and restores everything with one click, keeping the same room code and links
+- **Auto-backup in the host's browser**: about a second after each change, the auctioneer's browser saves a backup of the room
+- **Survives a server restart**: if the server restarts during an auction, phones and the TV show a **Reconnecting** screen and keep trying. The auctioneer's screen offers **🛟 Recover auction** from its backup, with the same room code and links. The auction comes back paused, and owners rejoin their teams by themselves
 - Export results (CSV), the full bid log (CSV) and a JSON backup that can be restored in the lobby
 - Uploaded photos are resized in the browser (up to 320 px), kept in the room (up to 80 per room) and included in JSON backups. The automatic browser backup includes them only while they total under 1 MB
 - PINs and passwords are stored hashed; actions, chat, room creation and PIN attempts are rate-limited
@@ -99,17 +132,17 @@ Two optional environment variables: `PORT` (default 3000) and `DATA_DIR`, the fo
 npm test
 ```
 
-The unit tests cover CSV parsing, the built-in pool and ready-made lists, player and squad ratings, the best XI and the automatic accelerated round. The integration tests start the server on a free port with a temporary data folder and play through it with real Socket.IO clients: loading lists, retentions, computer teams bidding and being taken over, the automatic accelerated round, photo uploads with backup and restore, and auctioneer-only permissions. GitHub Actions runs them on every push and pull request (`.github/workflows/test.yml`).
+The unit tests cover CSV parsing, the built-in pool and ready-made lists, player and squad ratings, the best XI, the automatic accelerated round and the season simulator. The integration tests start the server on a free port with a temporary data folder and play through it with real Socket.IO clients: loading lists, retentions, computer teams bidding and being taken over, the automatic accelerated round, photo uploads with backup and restore, auctioneer-only permissions, rule presets, practice mode, expected prices and strategic breaks, predictions, the team huddle and reactions, team logos, and the season simulator with the next season. GitHub Actions runs them on every push and pull request (`.github/workflows/test.yml`).
 
 ## Running an auction
 
 1. **Host an auction** creates a room. You become the auctioneer.
-2. In the lobby, set the rules and edit the team list. Pick a ready-made player list and press **Load list**, or paste or upload your own player CSV. Then press **Save setup**.
+2. In the lobby, pick a rule preset or set the rules yourself, and edit the team list. Pick a ready-made player list and press **Load list**, or paste or upload your own player CSV. Add strategic breaks if you want them (**Strategic breaks after sets**). Then press **Save setup**.
 3. Add retentions if you use them: press **✨ Suggest** for each team's likely retentions, or add them one by one.
-4. Share the invite link. Each owner picks a team and sets a PIN; co-owners join the same team with that PIN. You can also set PINs yourself and send each owner a private team link (**Private links**). Press **🤖 Computer runs every team without an owner** to fill the rest of the room. People can still join a team after you start. If you play too, open the invite link in a new tab or on your phone and claim your team there.
+4. Share the invite link. Each owner picks a team and sets a PIN; co-owners join the same team with that PIN. You can also set PINs yourself and send each owner a private team link (**Private links**). Press **🤖 Computer runs every team without an owner** to fill the rest of the room. People can still join a team after you start. If you play too, press **🎮 Play** on your team's card, or claim it from your phone.
 5. Open the TV screen on a projector if you have one, then press **Start auction**.
 6. With hundreds of players the full queue would take hours. After set 26 the accelerated round opens by itself (change this with **Accelerated round after set**, or set it to 0 and press **📝 Accelerated round** in the auctioneer panel whenever you like). Close nominations when every team is ready.
-7. When it ends, use the Summary tab for squad ratings, squad checks, the fill-up round, exports and the trade window.
+7. When it ends, use the Summary tab for squad ratings, squad checks, the fill-up round, exports and the trade window. Then simulate a season, share the story card, or start the next season's mini auction with the same squads.
 
 ## Player CSV
 
@@ -181,22 +214,30 @@ This app must run as a **Web Service**, not a Static Site, because it uses a liv
 
 On the free plan:
 - The service sleeps after about 15 minutes without visitors, so the first visit afterwards takes 30–60 seconds. Open the site a minute before the auction starts.
-- Memory and the `data/` folder are wiped on every restart or redeploy. The host's browser keeps an automatic backup, so open the room link from the host's device and choose **Restore**. You can also download a JSON backup from the Summary tab.
+- Memory and the `data/` folder are wiped on every restart or redeploy. Phones wait on a **Reconnecting** screen while the auctioneer's device recovers the room from its automatic backup (**🛟 Recover auction**, offered on the auctioneer's screen), and then everyone is back in. You can also download a JSON backup from the Summary tab.
 
 ## Project structure
 
 ```
 server.js                 Express + Socket.IO server, rooms, persistence, rate limits, photo serving
 lib/util.js               defaults, settings validation, CSV parsing, hashing
-lib/engine.js             auction rules and the lot state machine (all auction types, RTM, timers, accelerated round)
-lib/actions.js            team owner and public actions
-lib/host.js               auctioneer actions, photo uploads, backups and restore
+lib/engine.js             auction rules and the lot state machine (all auction types, RTM, timers, accelerated round,
+                          strategic breaks, expected prices)
+lib/actions.js            team owner and public actions (bids, chat, team huddle, logos, predictions)
+lib/host.js               auctioneer actions (player photo uploads included), backups and restore, the next season
 lib/bots.js               computer teams
 lib/pool.js               the built-in pool and the ready-made lists
+lib/rules.js              rule presets (IPL 2025 mega, IPL mini, WPL, quick game)
+lib/season.js             the season simulator (league and IPL playoffs)
+lib/predict.js            the prediction game
+lib/photos.js             uploaded player photos and team logos
 lib/view.js               what each connected person is allowed to see
 sample.js                 sample teams and the built-in player pool (every IPL player, 2008–2026)
 public/                   the web app (index.html, css/, js/, icons, service worker)
 public/js/rating.js       player and squad ratings, shared by the browser and the server
+public/js/features.js     practice mode, reconnecting, presets, breaks, value meter, predictions, huddle, reactions,
+                          logos, season simulator, next season and the story card
+public/js/charts.js       the Summary charts
 public/players/           sample player photos (credits in PHOTO-CREDITS.md)
 test/                     unit and integration tests (npm test)
 .github/workflows/        GitHub Actions: runs the tests on every push

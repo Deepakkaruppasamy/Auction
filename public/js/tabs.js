@@ -19,8 +19,9 @@ function renderTeams() {
     const counts = S.roles.map((r) => [r, sq.filter((p) => p.role === r).length]);
     const issues = squadCheck(t);
     const r = rateTeam(t);
+    const canRelease = S.phase === 'lobby' && (isHost() || (myTeam() && myTeam().id === t.id));
     return `<div class="panel team-card" style="--c:${esc(t.color)}">
-      <div class="team-head"><h2>${tdot(t)}${esc(t.name)} <span class="muted small">${esc(t.code)}</span>${botTag(t)}</h2><span class="small ${t.online ? 'good' : 'muted'}">${t.bot ? 'computer' : t.online ? `● ${t.online} online` : '○ offline'}</span></div>
+      <div class="team-head"><h2>${t.logo ? tlogo(t, 'head-logo') : tdot(t)}${esc(t.name)} <span class="muted small">${esc(t.code)}</span>${botTag(t)}</h2><span class="small ${t.online ? 'good' : 'muted'}">${t.bot ? 'computer' : t.online ? `● ${t.online} online` : '○ offline'}</span></div>
       ${sq.length ? `<div class="rating-chip" title="Squad rating from player stats: best XI batting and bowling, plus bench strength"><b>${r.overall}</b><span>rating</span><i>Bat ${r.batting} · Bowl ${r.bowling} · Bench ${r.depth}${r.notes.length ? ` · ⚠ ${esc(r.notes.join(', '))}` : ''}</i><button class="btn-sm" data-a="bestXI" data-team="${t.id}">Best XI</button></div>` : ''}
       ${t.owners.length ? `<div class="muted small">Owners: ${esc(t.owners.join(', '))}</div>` : ''}
       <div class="team-stats"><div><b>${money(t.purse)}</b><span>Purse</span></div><div><b>${money(t.maxBid)}</b><span>Max bid</span></div><div><b>${sq.length}/${S.cfg.max}</b><span>Squad</span></div>
@@ -28,8 +29,8 @@ function renderTeams() {
       <div class="role-bar">${counts.map(([r, n]) => `<i style="width:${(n / (sq.length || 1)) * 100}%;background:${ROLE_COLOR[r]}" title="${r}: ${n}"></i>`).join('')}</div>
       <div class="muted small">${counts.map(([r, n]) => `${ROLE_SHORT[r]} ${n}`).join(' · ')}</div>
       ${issues.length ? `<div class="small warn">⚠ ${esc(issues.join(', '))}</div>` : '<div class="small good">✓ Squad requirements met</div>'}
-      <table class="data squad-table">${sq.map((p) => `<tr><td><div class="p-cell">${avatar(p, 'sm')}<div>${esc(p.name)} ${isOverseas(p) ? '✈' : ''}<br><span class="muted small">${esc(p.role)}${p.via && p.via !== 'auction' ? ` · ${esc(p.via)}` : ''}</span></div></div></td><td>${money(p.price)}</td></tr>`).join('') || '<tr><td class="muted">No players yet</td></tr>'}</table>
-      <div class="row no-print"><button class="btn-sm" data-a="squadCard" data-team="${t.id}">🖼 Squad card</button>${isHost() ? `<button class="btn-sm" data-a="adjust" data-team="${t.id}">💰 Adjust purse</button>` : ''}${!isHost() && !myTeam() ? claimBtn(t, 'btn-sm') : ''}${myTeam() && myTeam().id === t.id ? '<button class="btn-sm btn-ghost" data-a="leaveTeam">Leave team</button>' : ''}</div>
+      <table class="data squad-table">${sq.map((p) => `<tr><td><div class="p-cell">${avatar(p, 'sm')}<div>${esc(p.name)} ${isOverseas(p) ? '✈' : ''}<br><span class="muted small">${esc(p.role)}${p.via && p.via !== 'auction' ? ` · ${esc(p.via)}` : ''}</span></div></div></td><td>${money(p.price)}${canRelease && p.status === 'retained' ? ` <button class="btn-sm btn-ghost no-print" data-a="releasePlayer" data-pid="${p.id}" data-team="${t.id}" title="Release: the money goes back to the purse and the player joins the auction">✕</button>` : ''}</td></tr>`).join('') || '<tr><td class="muted">No players yet</td></tr>'}</table>
+      <div class="row no-print"><button class="btn-sm" data-a="squadCard" data-team="${t.id}">🖼 Squad card</button>${S.phase === 'lobby' ? logoBtn(t) : ''}${isHost() ? `<button class="btn-sm" data-a="adjust" data-team="${t.id}">💰 Adjust purse</button>` : ''}${!isHost() && !myTeam() ? claimBtn(t, 'btn-sm') : ''}${myTeam() && myTeam().id === t.id ? '<button class="btn-sm btn-ghost" data-a="leaveTeam">Leave team</button>' : ''}</div>
     </div>`;
   }).join('')}</div>`);
 }
@@ -228,8 +229,11 @@ function renderSummary() {
   const ranked = S.teams.map((t) => ({ t, r: rateTeam(t), n: squad(t).length })).sort((a, b) => b.r.overall - a.r.overall);
   const board = ranked.some((x) => x.n) ? `<div class="panel hud"><h3>🏆 Squad ratings <small class="muted">from player stats: best XI batting and bowling, plus bench strength</small></h3>
     <div class="table-wrap"><table class="data leaderboard"><tr><th>#</th><th>Team</th><th>Rating</th><th>Bat</th><th>Bowl</th><th>Bench</th><th>Squad</th><th></th></tr>${ranked.map(({ t, r, n: size }, i) => `<tr class="${i === 0 ? 'lead' : ''}"><td>${i === 0 ? '🏆' : i + 1}</td><td>${tdot(t)}<b>${esc(t.name)}</b>${botTag(t)}</td><td><b class="num big">${r.overall}</b></td><td class="num">${r.batting}</td><td class="num">${r.bowling}</td><td class="num">${r.depth}</td><td>${size}${r.notes.length ? ` <span class="warn small">⚠ ${esc(r.notes.join(', '))}</span>` : ''}</td><td><button class="btn-sm" data-a="bestXI" data-team="${t.id}"><span class="wide-only">Best </span>XI</button></td></tr>`).join('')}</table></div></div>` : '';
-  patch($('sm-rest'), `${board}<div class="tiles">${tiles.map(([k, v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
-    <div class="panel"><h3>Exports</h3><div class="row"><button class="btn-primary" data-a="exportCSV">Results (CSV)</button><button data-a="exportBids">Bid history (CSV)</button><button data-a="printSquads">Squads (print / PDF)</button><button class="host-only" data-a="exportBackup">Backup file (JSON)</button></div></div>
+  const nextSeason = S.phase === 'done' && isHost() ? `<div class="panel"><h3>➡️ Next season</h3><p class="muted small">Start season ${S.seasonNo + 1} as a mini auction in a new room: every squad carries over as retentions at the same prices, teams keep their PINs and owners, and you top up the purses. Teams release players before it starts.</p>
+    <div class="row">${S.nextRoom ? `<button class="btn-primary" data-a="goNextRoom">Open season ${S.seasonNo + 1} (room ${esc(S.nextRoom)})</button>` : `<button class="btn-primary" data-a="nextSeason">Create season ${S.seasonNo + 1}</button>`}</div></div>` : '';
+  patch($('sm-rest'), `${board}${seasonPanel()}<div class="tiles">${tiles.map(([k, v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+    ${valuePanel()}${chartsPanel()}${predPanel()}
+    <div class="panel"><h3>Exports</h3><div class="row"><button class="btn-primary" data-a="exportCSV">Results (CSV)</button><button data-a="exportBids">Bid history (CSV)</button><button data-a="printSquads">Squads (print / PDF)</button>${sold.length ? '<button data-a="storyCard">📸 Story card (image)</button>' : ''}<button class="host-only" data-a="exportBackup">Backup file (JSON)</button></div></div>${nextSeason}
     <div class="panel host-only"><h3>Auctioneer tools</h3>
       <div class="row"><select id="sm-factor" onchange="smFactor=this.value">${[['1', 'at the same base price'], ['0.75', 'at 75% of base'], ['0.5', 'at 50% of base']].map(([v, l]) => `<option value="${v}" ${smFactor === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button data-a="requeue" ${unsold.length ? '' : 'disabled'}>♻️ Re-auction all unsold (${unsold.length})</button>
@@ -265,8 +269,8 @@ UI.nomOpen = async () => {
   const v = await ask('Accelerated round', [{ id: 'max', label: 'Nominations per team', type: 'number', value: 5 }, { id: 'pct', label: 'Base price for nominated players (%)', type: 'number', value: 100 }], 'Open nominations');
   if (v) act('nominateOpen', { max: +v.max || 5, factor: (+v.pct || 100) / 100 });
 };
-UI.exportCSV = () => download(`auction-${S.code}-results.csv`, toCSV([['Player', 'Role', 'Country', 'Set', 'Capped', 'Base (L)', 'Status', 'Team', 'Price (L)', 'Via', 'Auction type'],
-  ...S.players.map((p) => [p.name, p.role, p.country, p.set, p.capped ? 'yes' : 'no', p.base, p.status, p.soldTo ? team(p.soldTo).name : '', p.price || '', p.via || '', p.type ? S.types[p.type] : ''])]), 'text/csv');
+UI.exportCSV = () => download(`auction-${S.code}-results.csv`, toCSV([['Player', 'Role', 'Country', 'Set', 'Capped', 'Base (L)', 'Status', 'Team', 'Price (L)', 'Via', 'Auction type', 'Expected (L)', 'Bids'],
+  ...S.players.map((p) => [p.name, p.role, p.country, p.set, p.capped ? 'yes' : 'no', p.base, p.status, p.soldTo ? team(p.soldTo).name : '', p.price || '', p.via || '', p.type ? S.types[p.type] : '', p.value || '', p.nb || ''])]), 'text/csv');
 UI.exportBids = async () => {
   const r = await act('history');
   if (!r.bids) return;

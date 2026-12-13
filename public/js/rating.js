@@ -41,6 +41,10 @@
     return { bat, bowl, q };
   }
 
+  // How much of a squad place's money a player is worth to a team: about 0.1 for a weak player, 1 at a rating of 62,
+  // 3.5 at 100. The computer teams and the expected prices both use it.
+  const worth = (q) => 0.08 + (q / 62) ** 2.6;
+
   const isOs = (p) => String(p.country || '').trim().toLowerCase() !== 'india';
   const isWK = (p) => p.role === 'Wicketkeeper';
 
@@ -79,7 +83,7 @@
     const bowling = avgTop(xi, 5, (p) => pts.get(p).bowl);
     const depth = avgTop(bench, 4, (p) => pts.get(p).q);
     const notes = [];
-    if (xi.length < 11) notes.push(`only ${xi.length} players`);
+    if (xi.length < 11) notes.push(`only ${xi.length} player${xi.length === 1 ? '' : 's'}`);
     if (list.length && !xi.some(isWK)) notes.push('no wicketkeeper');
     const opts = xi.filter((p) => pts.get(p).bowl >= BOWL_OPTION).length;
     if (xi.length >= 11 && opts < 5) notes.push(`${opts} bowling options`);
@@ -89,5 +93,5 @@
     };
   }
 
-  return { KEYS, BOWL_OPTION, stat, points, bestXI, rate };
+  return { KEYS, BOWL_OPTION, stat, points, worth, bestXI, rate };
 }));

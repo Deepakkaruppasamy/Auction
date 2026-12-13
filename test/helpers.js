@@ -32,8 +32,8 @@ function connect(url) {
   const c = { socket, state: null, cat: null, players: [] };
   socket.on('catalog', (x) => { c.cat = x; });
   socket.on('state', (s) => {
-    const ps = (c.cat ? c.cat.players : []).map((p) => ({ ...p, status: 'pending', soldTo: null, price: 0, via: null, type: null }));
-    for (const [id, status, soldTo, price, via, type] of s.pdyn || []) if (ps[id]) Object.assign(ps[id], { status, soldTo, price, via, type });
+    const ps = (c.cat ? c.cat.players : []).map((p) => ({ ...p, status: 'pending', soldTo: null, price: 0, via: null, type: null, value: 0, sale: 0, nb: 0 }));
+    for (const [id, status, soldTo, price, via, type, value, sale, nb] of s.pdyn || []) if (ps[id]) Object.assign(ps[id], { status, soldTo, price, via, type, value, sale, nb });
     c.state = s; c.players = ps;
   });
   c.emit = (ev, msg) => new Promise((resolve) => socket.emit(ev, msg, resolve));
